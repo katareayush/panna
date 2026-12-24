@@ -1,17 +1,10 @@
-import { Cormorant_Garamond } from "next/font/google";
+import { accent } from "./fonts";
 import SarvamCredit from "./SarvamCredit";
 import Brand from "./Brand";
 import BookIntro from "./BookIntro";
 import Link from "next/link";
 import Sample from "./Sample";
 import s from "./page.module.css";
-
-const accent = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: "500",
-  style: "italic",
-  display: "swap",
-});
 
 const steps = [
   ["Bring a page", "Paste text, upload a PDF or photo, or choose a story."],

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import SarvamCredit from "../SarvamCredit";
+import { accent } from "../fonts";
 import Brand from "../Brand";
 import s from "./reader.module.css";
 import { samples } from "../../lib/samples";
@@ -233,7 +234,7 @@ export default function Reader() {
             </div>
           </div>
           <div lang={hindi ? "hi" : undefined}>
-            <h1 className={hindi ? "font-deva" : "font-editorial"}>{selected.title}</h1>
+            <h1 className={hindi ? "font-deva" : selected.language === "English" ? accent.className : "font-editorial"}>{selected.title}</h1>
             <div data-language={selected.language} className={`reader-copy ${s.copy}`} style={{fontSize: `calc(${hindi ? "1.18rem" : "1.35rem"} + ${scale * 2}px)`}}>
               {selected.text.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
             </div>
@@ -260,7 +261,7 @@ export default function Reader() {
         {panel === "discuss" ? <>
           <div className={s.thread} ref={thread} role="log">
             {!messages.length && <div className={s.welcome}>
-              <h3>Ask <em>Panna.</em></h3>
+              <h3>Ask <em className={accent.className}>Panna.</em></h3>
               <button onClick={() => send(prompts.summary)} disabled={busy}>Summarize</button>
               <button onClick={() => send(prompts.quiz)} disabled={busy}>Quiz me</button>
             </div>}
@@ -274,7 +275,7 @@ export default function Reader() {
         </> : <>
           <div className={s.thread}>
             {!selectedCards.length ? <div className={s.welcome}>
-              <h3>Remember <em>more.</em></h3>
+              <h3>Remember <em className={accent.className}>more.</em></h3>
               <p>Create a card to test your memory.</p>
             </div> : <small>{dueCards.length} due now</small>}
             {selectedCards.map(card => <section key={card.id} className={s.card}>
