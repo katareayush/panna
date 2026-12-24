@@ -1,9 +1,17 @@
+import { Cormorant_Garamond } from "next/font/google";
 import SarvamCredit from "./SarvamCredit";
 import Brand from "./Brand";
 import BookIntro from "./BookIntro";
 import Link from "next/link";
 import Sample from "./Sample";
 import s from "./page.module.css";
+
+const accent = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: "500",
+  style: "italic",
+  display: "swap",
+});
 
 const steps = [
   ["Bring a page", "Paste text, upload a PDF or photo, or choose a story."],
@@ -36,7 +44,7 @@ export default function Home() {
     <main>
       <section className={s.hero}>
         <div>
-          <h1>Read deeply.<br/><em>Remember more.</em></h1>
+          <h1>Read deeply.<br/><em className={accent.className}>Remember more.</em></h1>
           <p>Read a page. Ask Panna about it in your language. See what sticks.</p>
           <div className={s.actions}>
             <Link href="/read" className={s.primary}>Start reading <Arrow /></Link>
