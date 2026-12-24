@@ -158,7 +158,7 @@ export default function Reader() {
     const message = text.trim();
     if (!message || busy || !selected) return;
     setBusy(true); setError(""); setPrompt(""); setPanel("discuss");
-    if (window.innerWidth <= 900) document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (window.innerWidth <= 900) document.getElementById("companion")?.scrollIntoView({ behavior: "auto", block: "start" });
     const history = messages.slice(-10);
     setMessagesByDoc(previous => ({ ...previous, [selected.id]: [...history, { role: "user" as const, content: message }] }));
     try {

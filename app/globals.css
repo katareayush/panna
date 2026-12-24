@@ -14,3 +14,6 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .reader-copy[data-language="Hindi"] { font-family: var(--font-panna-deva), var(--font-panna-serif), serif; }
 .reader-copy p { margin: 0 0 1.5em; }
 .reader-copy p:last-child { margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

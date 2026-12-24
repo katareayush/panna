@@ -38,16 +38,16 @@
 .hero p { text-wrap: balance; font-size: clamp(17px, 1.45vw, 21px); letter-spacing: -.015em; margin: 24px 0 34px; max-width: min(90%, 465px); }
 .page .credit { margin-top: 24px; width: fit-content; gap: 5px; color: #705948; font-size: 14px; }
 .credit img:first-child { margin-left: 4px; }
-.book, .icon { mix-blend-mode: multiply; }
-.book { width: 106%; max-width: none; height: auto; }
+.book { mix-blend-mode: multiply; }
+.book { position: relative; width: 100%; }
 .actions { gap: 30px; font-weight: 600; }
 .actions span { transform: rotate(90deg); }
 .actions .primary { color: white; background: var(--clay); padding: 16px 25px; gap: 20px; box-shadow: 0 4px 10px #8a342020; }
 .actions .primary:hover { background: #863522; }
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); padding: 58px 0 80px; }
-.steps article { padding-inline: 14% 5%; border-left: 1px solid var(--line); }
+.steps article { background: var(--paper); padding-inline: 14% 5%; border-left: 1px solid var(--line); }
 .steps article:first-child { padding-left: 0; border: none; }
-.icon { background: url(/images/steps-clay.webp) no-repeat; background-size: 300%; width: 88px; height: 88px; margin: -10px 0 14px -10px; }
+.icon { background: var(--paper) url(/images/steps-clay.webp) no-repeat; background-blend-mode: multiply; background-size: 300%; width: 88px; height: 88px; margin: -10px 0 14px -10px; }
 .steps h2 { font-size: 24px; letter-spacing: -.045em; font-weight: 650; margin-bottom: 8px; }
 .steps p { max-width: 310px; }
 .sample, .faq { display: grid; grid-template-columns: 1fr 1fr; gap: 7%; }
@@ -107,9 +107,34 @@
   .languages { gap: 0; }
   .languages button { padding-inline: 6px; }
 }
-.book { position: relative; }
 .book canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   .book img { animation: posterFallback 0s 1s backwards; }
 }
 @keyframes posterFallback { from { visibility: hidden; } }
+
+.demo { display: flex; align-items: center; gap: 16px; margin-top: 28px; }
+.poster {
+  display: grid;
+  place-items: center;
+  width: min(42%, 148px);
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(#35271e30, #35271e30), url(/images/bookshop.webp) center / cover;
+  border-radius: 10px;
+  color: var(--clay);
+}
+.demo figcaption { font-weight: 650; letter-spacing: -.02em; }
+.demo small { display: block; font-weight: 450; color: #684f3d; margin-top: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .page a svg { transition: transform .2s ease; }
+  .primary:hover svg, .open:hover svg, .footer a:last-child:hover svg { transform: translateX(3px); }
+  .conversation [aria-live] { animation: settle .24s ease-out; }
+  @supports (animation-timeline: view()) {
+    .steps article, .sample, .faq {
+      animation: settle linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 22%;
+    }
+  }
+}
+@keyframes settle { from { opacity: .55; transform: translateY(9px); } }

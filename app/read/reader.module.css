@@ -75,7 +75,7 @@
 .tabs button { padding: 15px 3px; flex: 1; color: var(--muted); border-bottom: 2px solid transparent; }
 .tabs button[aria-pressed=true] { color: var(--clay); border-color: var(--clay); }
 .thread { overflow-y: auto; padding: 22px; line-height: 1.65; overflow-wrap: anywhere; }
-.welcome { text-align: center; }
+.welcome { text-align: center; background: var(--surface); }
 .welcome::before {
   content: "";
   display: block;
@@ -131,4 +131,8 @@
 }
 @media (max-width: 355px) {
   .tools svg, .library svg { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open], .welcome { animation: appear .2s ease-out; }
+  @keyframes appear { from { opacity: 0; transform: translateY(6px); } }
 }
