@@ -107,3 +107,9 @@
   .languages { gap: 0; }
   .languages button { padding-inline: 6px; }
 }
+.book { position: relative; }
+.book canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .book img { animation: posterFallback 0s 1s backwards; }
+}
+@keyframes posterFallback { from { visibility: hidden; } }

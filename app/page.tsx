@@ -1,6 +1,6 @@
 import SarvamCredit from "./SarvamCredit";
 import Brand from "./Brand";
-import Image from "next/image";
+import BookIntro from "./BookIntro";
 import Link from "next/link";
 import Sample from "./Sample";
 import s from "./page.module.css";
@@ -44,7 +44,7 @@ export default function Home() {
           </div>
           <SarvamCredit className={s.credit} />
         </div>
-        <Image className={s.book} src="/images/himalaya.webp" alt="A Himalayan village, river and paper birds rising from an open book" width={1536} height={1024} preload unoptimized />
+        <BookIntro />
       </section>
       <section className={s.steps} id="how" aria-label="How it works">
         {steps.map(([title, text], index) => <article key={title}>
