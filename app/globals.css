@@ -1,0 +1,16 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; --ink: #35271e; --clay: #a74632; --paper: #f5efe3; --line: #dfd0ba; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-panna-sans), sans-serif; }
+::selection { background: #e8be9c; color: #35271e; }
+.font-editorial { font-family: var(--font-panna-serif), Georgia, serif; }
+.font-deva { font-family: var(--font-panna-deva), Georgia, serif; }
+.panna-shadow { box-shadow: 0 24px 70px rgba(78, 47, 31, .11); }
+.tile-lines { background-image: linear-gradient(to right, rgba(122, 75, 49, .11) 1px, transparent 1px), linear-gradient(to bottom, rgba(122, 75, 49, .11) 1px, transparent 1px); background-size: 64px 64px; }
+.reader-copy { font-family: var(--font-panna-serif), var(--font-panna-deva), Georgia, serif; }
+.reader-copy[data-language="Hindi"] { font-family: var(--font-panna-deva), var(--font-panna-serif), serif; }
+.reader-copy p { margin: 0 0 1.5em; }
+.reader-copy p:last-child { margin-bottom: 0; }
