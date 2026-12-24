@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import Image from "next/image";
+import SarvamCredit from "../SarvamCredit";
+import Brand from "../Brand";
+import s from "./reader.module.css";
 import { samples } from "../../lib/samples";
 import type { ChatMessage, ReadingDocument, ReviewCard } from "../../lib/types";
 
@@ -13,7 +16,34 @@ const languages = [
   ["kn-IN", "Kannada"], ["ml-IN", "Malayalam"], ["pa-IN", "Punjabi"], ["ur-IN", "Urdu"],
 ];
 
-function initials(title: string) { return [...title].slice(0, 1).join(""); }
+const prompts = {
+  summary: "Explain the main idea of this passage briefly.",
+  quiz: "Ask me one specific recall question about this passage. Wait for my answer.",
+  discussion: "Ask me one specific question about what I just read. Wait for my answer.",
+};
+
+const shortcutLabels = new Map([
+  [prompts.summary, "Summarize"],
+  [prompts.quiz, "Quiz me"],
+  [prompts.discussion, "Discuss this page"],
+  ["What is the main idea of this passage? Explain briefly.", "Summarize"],
+]);
+
+const paths = {
+  shelf: "M4 4v16M8 4v16m4-16v16m3-15 5 14",
+  plus: "M12 5v14M5 12h14",
+  check: "m5 12 4 4L19 6",
+  send: "M12 20V4m-7 7 7-7 7 7",
+  cards: "M7 7h14v13H7zM3 16V3h14",
+  chat: "M5 18a9 9 0 1 1 4 2l-6 1zM8 10h8m-8 4h5",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
+  book: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+  spark: "M10 4Q11 13 19 14Q11 15 10 23Q9 15 1 14Q9 13 10 4ZM19 1v7m-3.5-3.5h7",
+};
+
+function Icon({ name }: { name: keyof typeof paths }) {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
+}
 
 export default function Reader() {
   const [custom, setCustom] = useState<ReadingDocument[]>([]);
@@ -35,6 +65,11 @@ export default function Reader() {
   const [cardBusy, setCardBusy] = useState(false);
   const [error, setError] = useState("");
   const [revealedCard, setRevealedCard] = useState<string | null>(null);
+
+  const shelf = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0);
 
   const library = useMemo(() => [...samples, ...custom], [custom]);
   const selected = library.find(item => item.id === selectedId) || library[0];
@@ -60,9 +95,26 @@ export default function Reader() {
     catch { setError("This browser could not save your reading. Try a smaller passage."); }
   }, [ready, custom, selectedId, cards, messagesByDoc, completedIds]);
 
+  useEffect(() => {
+    if (showAdd) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [showAdd]);
+
+  useEffect(() => {
+    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+  }, [messages.length, selected.id, panel, busy]);
+
+  function selectReading(id: string) {
+    setSelectedId(id);
+    setPrompt("");
+    setError("");
+    setPanel("discuss");
+    window.scrollTo(0, 0);
+  }
+
   function addDocument(document: ReadingDocument) {
     setCustom(previous => [...previous, document].slice(-12));
-    setSelectedId(document.id);
+    selectReading(document.id);
     setShowAdd(false);
     setTitle(""); setPastedText(""); setFile(null); setImportStatus(""); setError("");
     setPanel("discuss");
@@ -106,7 +158,7 @@ export default function Reader() {
     const message = text.trim();
     if (!message || busy || !selected) return;
     setBusy(true); setError(""); setPrompt(""); setPanel("discuss");
-    if (window.innerWidth < 1280) document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (window.innerWidth <= 900) document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" });
     const history = messages.slice(-10);
     setMessagesByDoc(previous => ({ ...previous, [selected.id]: [...history, { role: "user" as const, content: message }] }));
     try {
@@ -139,19 +191,124 @@ export default function Reader() {
     setRevealedCard(null);
   }
 
-  return <main className="min-h-screen bg-[#f2e9dc] text-[#392a20]">
-    <header className="border-b border-[#ddcbb4] bg-[#f8f1e7]"><div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-5 py-4 sm:px-8"><Link href="/" className="font-editorial text-3xl font-semibold tracking-[-.07em]">panna<span className="text-[#a74632]">.</span></Link><span className="hidden text-[11px] font-bold uppercase tracking-[.2em] text-[#9b8068] sm:block">Your quiet reading room</span><div className="flex items-center gap-3"><span className="rounded-full border border-[#dfccb4] px-3 py-1.5 text-xs font-semibold text-[#815f48]">{completedIds.length} finished</span><Link href="/" className="text-xs font-semibold text-[#a74632]">Home ↗</Link></div></div></header>
-    <div className="mx-auto max-w-[1600px] px-4 pb-16 pt-8 sm:px-8"><div className="mb-8 flex flex-wrap items-end justify-between gap-5"><div><p className="text-[11px] font-bold uppercase tracking-[.24em] text-[#a74632]">पन्ना / Your shelf</p><h1 className="font-editorial mt-2 text-4xl tracking-[-.05em] sm:text-5xl">Make a little room to <em className="text-[#a74632]">read.</em></h1></div><button onClick={() => { setShowAdd(true); setError(""); }} className="rounded-full bg-[#a74632] px-5 py-3 text-sm font-bold text-[#fff7ec] transition hover:bg-[#8d3829]">+ Add something to read</button></div>
-      {error && <p role="alert" className="mb-5 rounded-xl border border-[#dfb9a5] bg-[#fff1e8] px-4 py-3 text-sm text-[#9a3e2b]">{error}</p>}
-      <div className="mb-4 flex items-center gap-3 rounded-xl border border-[#ddcbb4] bg-[#f8f1e7] px-4 py-3 xl:hidden"><label htmlFor="mobile-book" className="shrink-0 text-[11px] font-bold uppercase tracking-[.14em] text-[#9b795e]">Your shelf</label><select id="mobile-book" value={selected.id} onChange={event => { setSelectedId(event.target.value); setPanel("discuss"); }} className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-[#49352a] outline-none">{library.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></div>
-      <div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)_360px]">
-        <aside className="hidden rounded-[1.25rem] border border-[#ddcbb4] bg-[#f8f1e7] p-4 xl:block xl:min-h-[760px]"><div className="flex items-center justify-between px-2 pb-3"><h2 className="text-[11px] font-bold uppercase tracking-[.2em] text-[#987b63]">Your books & pages</h2><span className="text-xs text-[#aa8c70]">{library.length}</span></div><div className="space-y-2">{library.map(item => <button key={item.id} onClick={() => { setSelectedId(item.id); setPanel("discuss"); setError(""); }} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${selected?.id === item.id ? "bg-[#ead8c0]" : "hover:bg-[#f0e4d4]"}`}><span className={`grid h-12 w-10 shrink-0 place-items-center rounded-md border text-xl ${selected?.id === item.id ? "border-[#9f4a35] bg-[#ad4b35] text-[#fff4e8]" : "border-[#d8bfa3] bg-[#e5d2b9] text-[#8d5d41]"}`}>{initials(item.title)}</span><span className="min-w-0"><span className="block truncate text-sm font-semibold text-[#49352a]">{item.title}</span><span className="mt-1 block text-[11px] text-[#947861]">{item.language} · {completedIds.includes(item.id) ? "Finished" : "To read"}</span></span></button>)}</div><div className="mt-7 border-t border-[#dfceb8] px-2 pt-5"><p className="font-deva text-[1.15rem] text-[#a74632]">हर पन्ना मायने रखता है।</p><p className="mt-2 text-xs leading-5 text-[#9b8069]">Your reading and cards are saved in this browser.</p></div></aside>
-        <section className="overflow-hidden rounded-[1.25rem] border border-[#ddcbb4] bg-[#fffaf1] shadow-[0_18px_50px_rgba(77,47,30,.08)]"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5d7c5] px-6 py-4 text-[11px] font-bold uppercase tracking-[.15em] text-[#a0846a] sm:px-10"><span>Reading room / {selected.language}</span><span>{Math.max(1, Math.ceil(selected.text.split(/\s+/).length / 180))} min read</span></div><div className="mx-auto max-w-[760px] px-6 pb-16 pt-12 sm:px-10 sm:pt-16"><p className="text-[11px] font-bold uppercase tracking-[.2em] text-[#a74632]">{selected.source}</p><h2 className={`${selected.language === "Hindi" ? "font-deva leading-[1.25]" : "font-editorial leading-[1.05]"} mt-5 text-[clamp(2.7rem,4vw,4.4rem)] tracking-[-.035em] text-[#38291f]`}>{selected.title}</h2><p className="mt-4 text-sm text-[#9b8068]">{selected.author}</p><div className="my-9 h-px w-20 bg-[#b85a40]" /><div data-language={selected.language} className="reader-copy text-[1.2rem] leading-[2.05] text-[#4d3a2d] sm:text-[1.32rem]">{selected.text.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div><div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[#e8dbc9] pt-7"><button onClick={() => setCompletedIds(previous => previous.includes(selected.id) ? previous.filter(id => id !== selected.id) : [...previous, selected.id])} className={`rounded-full px-5 py-3 text-xs font-bold ${completedIds.includes(selected.id) ? "border border-[#d7bda3] text-[#8c6248]" : "bg-[#a74632] text-[#fff7eb]"}`}>{completedIds.includes(selected.id) ? "✓ Finished · mark unread" : "Mark this as read ✓"}</button><button onClick={() => send("Ask me one specific question about what I just read. Wait for my answer.")} disabled={busy} className="text-xs font-bold text-[#a74632] disabled:opacity-50">Discuss this page ↗</button></div></div></section>
-        <aside id="companion" className="flex min-h-[650px] scroll-mt-4 flex-col overflow-hidden rounded-[1.25rem] border border-[#ddcbb4] bg-[#f8f1e7]"><div className="border-b border-[#dfceb8] p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-full bg-[#a74632] text-xl text-white">✳</span><div><h2 className="font-editorial text-2xl text-[#423025]">Your reading companion</h2><p className="mt-0.5 text-xs text-[#9b8068]">Powered by Sarvam AI</p></div></div><div className="mt-6 flex gap-2"><button onClick={() => setPanel("discuss")} className={`rounded-full px-4 py-2 text-xs font-bold ${panel === "discuss" ? "bg-[#4b3327] text-white" : "border border-[#ddc9b1] text-[#80634c]"}`}>Discuss</button><button onClick={() => setPanel("review")} className={`rounded-full px-4 py-2 text-xs font-bold ${panel === "review" ? "bg-[#4b3327] text-white" : "border border-[#ddc9b1] text-[#80634c]"}`}>Review cards {selectedCards.length > 0 && `(${selectedCards.length})`}</button></div></div>
-          {panel === "discuss" ? <><div className="flex-1 space-y-4 overflow-y-auto p-5">{messages.length === 0 ? <div className="rounded-xl border border-[#dfcbb2] bg-[#fff9ef] p-5"><p className="font-deva text-[1.2rem] leading-[1.7] text-[#573d2e]">आपने अभी क्या पढ़ा? चलिए, उस पर बात करते हैं।</p><p className="mt-3 text-xs leading-5 text-[#9b8068]">Ask about a line, or let Panna test what stayed with you.</p><div className="mt-5 space-y-2"><button onClick={() => send("Ask me one specific recall question about this passage. Wait for my answer.")} disabled={busy} className="block text-left text-xs font-semibold text-[#a74632] disabled:opacity-50">↗ Ask me a question</button><button onClick={() => send("What is the main idea of this passage? Explain briefly.")} disabled={busy} className="block text-left text-xs font-semibold text-[#a74632] disabled:opacity-50">↗ Explain the main idea</button></div></div> : messages.map((message, index) => <div key={index} className={`rounded-xl px-4 py-3 text-sm leading-6 ${message.role === "user" ? "ml-8 bg-[#e9d7bf] text-[#4c3528]" : "mr-7 border border-[#e5d1b7] bg-[#fff9f0] text-[#574133]"}`}>{message.content}</div>)}{busy && <p className="text-xs text-[#9a7b63]">Panna is thinking…</p>}</div><form onSubmit={event => { event.preventDefault(); send(); }} className="border-t border-[#dfceb8] p-4"><div className="flex gap-2 rounded-xl border border-[#ddc9b1] bg-[#fffaf3] p-1.5"><input value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Ask in any language…" aria-label="Ask Panna" className="min-w-0 flex-1 bg-transparent px-3 text-sm text-[#4f392b] outline-none placeholder:text-[#aa927b]" /><button disabled={busy || !prompt.trim()} className="rounded-lg bg-[#a74632] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50">Send ↗</button></div><button type="button" onClick={makeCard} disabled={cardBusy} className="mt-3 w-full text-center text-xs font-semibold text-[#a74632] disabled:opacity-50">{cardBusy ? "Making a card…" : "+ Make a recall card from this page"}</button></form></> : <div className="flex-1 space-y-4 overflow-y-auto p-5"><div className="flex items-center justify-between"><div><p className="text-sm font-semibold text-[#594131]">Remember what you read</p><p className="mt-1 text-xs text-[#a08771]">{dueCards.length} due now</p></div><button onClick={makeCard} disabled={cardBusy} className="rounded-full bg-[#a74632] px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50">{cardBusy ? "Making…" : "+ New card"}</button></div>{selectedCards.length === 0 ? <div className="rounded-xl border border-dashed border-[#d9c1a5] px-4 py-10 text-center text-sm text-[#9d8168]">No cards yet. Make one from this page to begin remembering.</div> : selectedCards.map(card => <div key={card.id} className="rounded-xl border border-[#dfc6aa] bg-[#fffaf1] p-5"><p className="text-[10px] font-bold uppercase tracking-[.17em] text-[#b05038]">{card.dueAt <= Date.now() ? "Ready to review" : `Next review ${new Date(card.dueAt).toLocaleDateString()}`}</p><p className="mt-4 font-deva text-[1.15rem] leading-[1.7] text-[#493326]">{card.question}</p>{revealedCard === card.id ? <><p className="mt-4 border-t border-[#e4d0b8] pt-4 text-sm leading-6 text-[#6d5140]">{card.answer}</p><div className="mt-5 flex gap-2"><button onClick={() => reviewCard(card, false)} className="rounded-full border border-[#dcbda4] px-3 py-2 text-[11px] font-bold text-[#986349]">Review tomorrow</button><button onClick={() => reviewCard(card, true)} className="rounded-full bg-[#a74632] px-3 py-2 text-[11px] font-bold text-white">I remembered ✓</button></div></> : <button onClick={() => setRevealedCard(card.id)} className="mt-5 text-xs font-bold text-[#a74632]">Reveal answer →</button>}</div>)}</div>}
-        </aside>
+  const finished = completedIds.includes(selected.id);
+  const hindi = selected.language === "Hindi";
+  const makeButton = <button className={s.secondary} onClick={makeCard} disabled={cardBusy}>
+    <Icon name="plus" />{cardBusy ? "Making card…" : "New card"}
+  </button>;
+
+  return <main className={s.room}>
+    <header className={s.header}>
+      <Brand className={s.brand} />
+      <button className={s.library} onClick={() => shelf.current?.showModal()}><Icon name="shelf" />My shelf</button>
+      <a href="#companion" className={s.jump} aria-label="Companion"><Icon name="chat" /></a>
+      <button className={s.primary} disabled={busy} onClick={() => { setShowAdd(true); setError(""); }}>
+        <Icon name="plus" />Add
+      </button>
+    </header>
+
+    <dialog ref={shelf} className={`${s.dialog} ${s.shelf}`} aria-label="My shelf">
+      <header><h2>My shelf</h2><button aria-label="Close" onClick={() => shelf.current?.close()}>×</button></header>
+      <div>
+        {library.map(item => <button key={item.id} onClick={() => { shelf.current?.close(); selectReading(item.id); }} aria-current={selected.id === item.id}>
+          {item.source === "Panna original"
+            ? <span className={s.cover} style={{ backgroundPosition: item.language === "Hindi" ? "50%" : "7%" }} />
+            : <span className={s.cover}><Icon name="book" /></span>}
+          <span><strong>{item.title}</strong><small>{item.language} · {completedIds.includes(item.id) ? "Finished" : "To read"}</small></span>
+        </button>)}
       </div>
+      <p>{completedIds.length} finished · Saved in this browser</p>
+    </dialog>
+
+    <div className={s.layout}>
+      <article className={s.paper}>
+        {selected.source === "Panna original" && <Image className={s.scene} src="/images/bookshop.webp" alt="A little bookshop on a rainy lane in Old Delhi" width={1800} height={600} unoptimized preload />}
+        <div className={s.story}>
+          <div className={s.tools}>
+            <span>{selected.source}</span>
+            <span><Icon name="clock" />{Math.max(1, Math.ceil(selected.text.split(/\s+/).length / 180))} min read</span>
+            <div>
+              <button aria-label="Decrease text size" disabled={scale <= -2} onClick={() => setScale(scale - 1)}>A−</button>
+              <button aria-label="Increase text size" disabled={scale >= 3} onClick={() => setScale(scale + 1)}>A+</button>
+            </div>
+          </div>
+          <div lang={hindi ? "hi" : undefined}>
+            <h1 className={hindi ? "font-deva" : "font-editorial"}>{selected.title}</h1>
+            <div data-language={selected.language} className={`reader-copy ${s.copy}`} style={{fontSize: `calc(${hindi ? "1.18rem" : "1.35rem"} + ${scale * 2}px)`}}>
+              {selected.text.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+            </div>
+          </div>
+          <footer>
+            <button className={finished ? s.secondary : s.primary} onClick={() => setCompletedIds(previous => previous.includes(selected.id) ? previous.filter(id => id !== selected.id) : [...previous, selected.id])}>
+              <Icon name="check" />{finished ? "Mark unread" : "Mark as read"}
+            </button>
+            <button onClick={() => send(prompts.discussion)} disabled={busy}><Icon name="chat" />Discuss</button>
+          </footer>
+        </div>
+      </article>
+
+      <aside id="companion" className={s.companion}>
+        <div className={s.heading}>
+          <h2><Icon name="spark" />Companion</h2>
+          <SarvamCredit className={s.credit} />
+        </div>
+        <div className={s.tabs}>
+          <button aria-pressed={panel === "discuss"} onClick={() => setPanel("discuss")}><Icon name="chat" />Discuss</button>
+          <button aria-pressed={panel === "review"} onClick={() => setPanel("review")}><Icon name="cards" />Cards {selectedCards.length > 0 && `(${selectedCards.length})`}</button>
+        </div>
+        {error && !showAdd && <p role="alert">{error}</p>}
+        {panel === "discuss" ? <>
+          <div className={s.thread} ref={thread} role="log">
+            {!messages.length && <div className={s.welcome}>
+              <h3>Ask <em>Panna.</em></h3>
+              <button onClick={() => send(prompts.summary)} disabled={busy}>Summarize</button>
+              <button onClick={() => send(prompts.quiz)} disabled={busy}>Quiz me</button>
+            </div>}
+            {messages.map((message, index) => <p key={index} className={message.role === "user" ? s.user : s.reply}>{message.role === "user" ? shortcutLabels.get(message.content) ?? message.content : message.content}</p>)}
+            {busy && <small>Panna is thinking…</small>}
+          </div>
+          <form className={s.compose} onSubmit={event => { event.preventDefault(); send(); }}>
+            <input value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Ask in any language…" aria-label="Ask Panna" />
+            <button aria-label="Send message" disabled={busy || !prompt.trim()} className={s.primary}><Icon name="send" /></button>
+          </form>
+        </> : <>
+          <div className={s.thread}>
+            {!selectedCards.length ? <div className={s.welcome}>
+              <h3>Remember <em>more.</em></h3>
+              <p>Create a card to test your memory.</p>
+            </div> : <small>{dueCards.length} due now</small>}
+            {selectedCards.map(card => <section key={card.id} className={s.card}>
+              <small>{card.dueAt <= Date.now() ? "Ready to review" : `Next review ${new Date(card.dueAt).toLocaleDateString()}`}</small>
+              <h3>{card.question}</h3>
+              {revealedCard === card.id ? <>
+                <p>{card.answer}</p>
+                <button onClick={() => reviewCard(card, false)}>Review tomorrow</button>
+                <button className={s.primary} onClick={() => reviewCard(card, true)}>I remembered <Icon name="check" /></button>
+              </> : <button onClick={() => setRevealedCard(card.id)}>Reveal answer →</button>}
+            </section>)}
+          </div>
+          {makeButton}
+        </>}
+      </aside>
     </div>
-    {showAdd && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#251910]/55 p-4"><div role="dialog" aria-modal="true" aria-label="Add reading" className="w-full max-w-xl rounded-[1.5rem] border border-[#d8bea0] bg-[#faf3e8] p-6 shadow-2xl sm:p-8"><div className="flex items-start justify-between"><div><p className="text-[11px] font-bold uppercase tracking-[.2em] text-[#a74632]">Your shelf</p><h2 className="font-editorial mt-2 text-4xl tracking-[-.05em]">Add a reading</h2></div><button onClick={() => { setShowAdd(false); setImportStatus(""); }} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full border border-[#dec8ae] text-xl text-[#805d44]">×</button></div><p className="mt-3 text-sm leading-6 text-[#846b56]">Paste a short passage or upload a page. Your library is saved on this browser.</p><div className="mt-6 flex gap-2"><button onClick={() => setAddTab("paste")} className={`rounded-full px-4 py-2 text-xs font-bold ${addTab === "paste" ? "bg-[#493226] text-white" : "border border-[#ddc8ad] text-[#8d6d55]"}`}>Paste text</button><button onClick={() => setAddTab("upload")} className={`rounded-full px-4 py-2 text-xs font-bold ${addTab === "upload" ? "bg-[#493226] text-white" : "border border-[#ddc8ad] text-[#8d6d55]"}`}>Upload PDF or photo</button></div>{addTab === "paste" ? <form onSubmit={addPasted} className="mt-6 space-y-4"><label className="block text-xs font-bold text-[#6e4e39]">Title<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder="What are you reading?" className="mt-2 w-full rounded-xl border border-[#d9c2a6] bg-[#fffaf2] px-4 py-3 text-sm font-normal outline-none focus:border-[#a74632]" /></label><label className="block text-xs font-bold text-[#6e4e39]">Your passage<textarea value={pastedText} onChange={event => setPastedText(event.target.value)} rows={8} maxLength={16000} placeholder="Paste at least a few paragraphs…" className="mt-2 w-full resize-y rounded-xl border border-[#d9c2a6] bg-[#fffaf2] px-4 py-3 text-sm font-normal leading-6 outline-none focus:border-[#a74632]" /></label><button className="rounded-full bg-[#a74632] px-6 py-3 text-sm font-bold text-white">Add to shelf ↗</button></form> : <form onSubmit={importFile} className="mt-6 space-y-4"><label className="block text-xs font-bold text-[#6e4e39]">PDF, PNG or JPG<input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={event => setFile(event.target.files?.[0] || null)} className="mt-2 block w-full rounded-xl border border-[#d9c2a6] bg-[#fffaf2] p-3 text-sm font-normal text-[#765842] file:mr-4 file:rounded-full file:border-0 file:bg-[#e9d6bd] file:px-3 file:py-2 file:text-xs file:font-bold file:text-[#734b35]" /></label><label className="block text-xs font-bold text-[#6e4e39]">Language<select value={language} onChange={event => setLanguage(event.target.value)} className="mt-2 w-full rounded-xl border border-[#d9c2a6] bg-[#fffaf2] px-4 py-3 text-sm font-normal outline-none">{languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label><label className="block text-xs font-bold text-[#6e4e39]">Title (optional)<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder="Defaults to file name" className="mt-2 w-full rounded-xl border border-[#d9c2a6] bg-[#fffaf2] px-4 py-3 text-sm font-normal outline-none focus:border-[#a74632]" /></label><p className="text-xs leading-5 text-[#977a61]">Sarvam Vision reads the uploaded file. For this preview, use a short document under 5 MB.</p><button disabled={!file || busy} className="rounded-full bg-[#a74632] px-6 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? "Reading…" : "Read this page ↗"}</button>{importStatus && <p role="status" className="text-xs font-semibold text-[#a74632]">{importStatus}</p>}</form>}</div></div>}
+
+    <dialog ref={dialog} className={s.dialog} aria-labelledby="add-heading" onCancel={event => { if (busy) event.preventDefault(); else { setShowAdd(false); setError(""); } }} onClose={() => setFile(null)}>
+      <header><h2 id="add-heading">Add to shelf</h2><button disabled={busy} onClick={() => { setShowAdd(false); setError(""); }} aria-label="Close">×</button></header>
+      <div className={s.tabs}>
+        <button disabled={busy} aria-pressed={addTab === "paste"} onClick={() => {setAddTab("paste"); setError(""); setFile(null);}}>Paste text</button>
+        <button disabled={busy} aria-pressed={addTab === "upload"} onClick={() => {setAddTab("upload"); setError("");}}>Upload</button>
+      </div>
+      <form onSubmit={addTab === "paste" ? addPasted : importFile}>
+        <label>Title {addTab === "upload" && "(optional)"}<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder={addTab === "paste" ? "What are you reading?" : "Defaults to file name"} /></label>
+        {addTab === "paste" ? <label>Your passage<textarea value={pastedText} onChange={event => setPastedText(event.target.value)} rows={7} maxLength={16000} placeholder="Paste 80–16,000 characters here…" /></label> : <>
+          <label>PDF, PNG or JPG<input key={String(showAdd)} type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={event => setFile(event.target.files?.[0] || null)} /></label>
+          <label>Language<select value={language} onChange={event => setLanguage(event.target.value)}>{languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
+          <p>Sarvam Vision reads your upload. Use a short document under 5 MB.</p>
+        </>}
+        {error && showAdd && <p role="alert">{error}</p>}
+        <button disabled={busy || (addTab === "upload" && !file)} className={s.primary}>{busy ? "Reading…" : "Add →"}</button>
+        {importStatus && <p role="status">{importStatus}</p>}
+      </form>
+    </dialog>
   </main>;
 }

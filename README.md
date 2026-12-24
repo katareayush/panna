@@ -4,7 +4,7 @@ A Next.js and TypeScript reading companion for India. Read a page, talk it throu
 
 ## Current build
 
-- Editorial light landing page with a warm beige, brown, and terracotta palette.
+- Illustrated landing page with a multilingual sample conversation.
 - Reading room with original Hindi and English sample stories.
 - Add a passage by pasting text or importing a short PDF, PNG, or JPG. Sarvam Vision parses uploads.
 - Discuss a passage through Sarvam 105B Conversations. Replies can follow Hindi, English, Hinglish, and other Indian languages.
