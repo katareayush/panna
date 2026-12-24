@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { samples } from "../../lib/samples";
+import type { ChatMessage, ReadingDocument, ReviewCard } from "../../lib/types";
 
 const storageKey = "panna:reader:v1";
 const day = 24 * 60 * 60 * 1000;
@@ -12,28 +13,28 @@ const languages = [
   ["kn-IN", "Kannada"], ["ml-IN", "Malayalam"], ["pa-IN", "Punjabi"], ["ur-IN", "Urdu"],
 ];
 
-function initials(title) { return [...title].slice(0, 1).join(""); }
+function initials(title: string) { return [...title].slice(0, 1).join(""); }
 
 export default function Reader() {
-  const [custom, setCustom] = useState([]);
+  const [custom, setCustom] = useState<ReadingDocument[]>([]);
   const [selectedId, setSelectedId] = useState(samples[0].id);
-  const [cards, setCards] = useState([]);
-  const [messagesByDoc, setMessagesByDoc] = useState({});
-  const [completedIds, setCompletedIds] = useState([]);
+  const [cards, setCards] = useState<ReviewCard[]>([]);
+  const [messagesByDoc, setMessagesByDoc] = useState<Record<string, ChatMessage[]>>({});
+  const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [panel, setPanel] = useState("discuss");
   const [showAdd, setShowAdd] = useState(false);
   const [addTab, setAddTab] = useState("paste");
   const [title, setTitle] = useState("");
   const [pastedText, setPastedText] = useState("");
-  const [file, setFile] = useState(null);
+  const [file, setFile] = useState<File | null>(null);
   const [language, setLanguage] = useState("indic");
   const [importStatus, setImportStatus] = useState("");
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [cardBusy, setCardBusy] = useState(false);
   const [error, setError] = useState("");
-  const [revealedCard, setRevealedCard] = useState(null);
+  const [revealedCard, setRevealedCard] = useState<string | null>(null);
 
   const library = useMemo(() => [...samples, ...custom], [custom]);
   const selected = library.find(item => item.id === selectedId) || library[0];
@@ -59,7 +60,7 @@ export default function Reader() {
     catch { setError("This browser could not save your reading. Try a smaller passage."); }
   }, [ready, custom, selectedId, cards, messagesByDoc, completedIds]);
 
-  function addDocument(document) {
+  function addDocument(document: ReadingDocument) {
     setCustom(previous => [...previous, document].slice(-12));
     setSelectedId(document.id);
     setShowAdd(false);
@@ -67,28 +68,29 @@ export default function Reader() {
     setPanel("discuss");
   }
 
-  function addPasted(event) {
+  function addPasted(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = pastedText.trim();
     if (text.length < 80 || text.length > 16000 || !title.trim()) { setError("Add a title and 80–16,000 characters of text."); return; }
     addDocument({ id: crypto.randomUUID(), title: title.trim().slice(0, 100), author: "From your shelf", language: "Your text", source: "Pasted", text });
   }
 
-  async function importFile(event) {
+  async function importFile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!file) return;
     setBusy(true); setError(""); setImportStatus("Sending page to Sarvam Vision…");
     try {
       const form = new FormData(); form.set("file", file); form.set("language", language);
       const started = await fetch("/api/import", { method: "POST", body: form });
-      const start = await started.json();
-      if (!started.ok) throw new Error(start.error || "Could not start import.");
+      const start = await started.json() as { token?: string; error?: string };
+      if (!started.ok || !start.token) throw new Error(start.error || "Could not start import.");
       for (let attempt = 0; attempt < 45; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 2000));
         const response = await fetch(`/api/import?token=${encodeURIComponent(start.token)}`);
-        const result = await response.json();
+        const result = await response.json() as { status?: string; error?: string; text?: string; pages?: number; truncated?: boolean };
         if (!response.ok || result.error) throw new Error(result.error || "Could not read this page.");
-        if (["completed", "partially_completed"].includes(result.status)) {
+        if (result.status === "completed" || result.status === "partially_completed") {
+          if (typeof result.text !== "string") throw new Error("No readable text was returned.");
           addDocument({ id: crypto.randomUUID(), title: (title.trim() || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: "From your shelf", language: languages.find(item => item[0] === language)?.[1] || "Your language", source: `Sarvam Vision · ${result.pages || 1} page${result.pages === 1 ? "" : "s"}`, text: result.text });
           if (result.truncated) setError("Only the first part of this document was added. Try a shorter file for discussion.");
           return;
@@ -96,23 +98,24 @@ export default function Reader() {
         setImportStatus(`Reading your page… ${result.status || "processing"}`);
       }
       throw new Error("This import is taking longer than expected. Try again shortly.");
-    } catch (error) { setError(error.message); setImportStatus(""); }
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not read this file."); setImportStatus(""); }
     finally { setBusy(false); }
   }
 
-  async function send(text = prompt) {
+  async function send(text: string = prompt) {
     const message = text.trim();
     if (!message || busy || !selected) return;
     setBusy(true); setError(""); setPrompt(""); setPanel("discuss");
     if (window.innerWidth < 1280) document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" });
     const history = messages.slice(-10);
-    setMessagesByDoc(previous => ({ ...previous, [selected.id]: [...history, { role: "user", content: message }] }));
+    setMessagesByDoc(previous => ({ ...previous, [selected.id]: [...history, { role: "user" as const, content: message }] }));
     try {
       const response = await fetch("/api/coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passage: selected.text, message, history }) });
-      const result = await response.json();
+      const result = await response.json() as { reply?: string; error?: string };
       if (!response.ok) throw new Error(result.error || "Panna could not respond.");
-      setMessagesByDoc(previous => ({ ...previous, [selected.id]: [...history, { role: "user", content: message }, { role: "assistant", content: result.reply }] }));
-    } catch (error) { setError(error.message); setMessagesByDoc(previous => ({ ...previous, [selected.id]: history })); }
+      if (!result.reply) throw new Error("Panna returned an empty reply.");
+      setMessagesByDoc(previous => ({ ...previous, [selected.id]: [...history, { role: "user" as const, content: message }, { role: "assistant" as const, content: result.reply! }] }));
+    } catch (error) { setError(error instanceof Error ? error.message : "Panna could not respond."); setMessagesByDoc(previous => ({ ...previous, [selected.id]: history })); }
     finally { setBusy(false); }
   }
 
@@ -121,15 +124,17 @@ export default function Reader() {
     setCardBusy(true); setError("");
     try {
       const response = await fetch("/api/cards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passage: selected.text, language: ["Your text", "Auto detect"].includes(selected.language) ? "the passage's language" : selected.language, existingQuestions: selectedCards.map(card => card.question) }) });
-      const result = await response.json();
+      const result = await response.json() as { card?: { question: string; answer: string }; error?: string };
       if (!response.ok) throw new Error(result.error || "Could not make a card.");
-      setCards(previous => [{ ...result.card, id: crypto.randomUUID(), documentId: selected.id, dueAt: Date.now(), streak: 0 }, ...previous].slice(0, 60));
+      if (!result.card?.question || !result.card.answer) throw new Error("No review card was returned.");
+      const card = result.card;
+      setCards(previous => [{ question: card.question, answer: card.answer, id: crypto.randomUUID(), documentId: selected.id, dueAt: Date.now(), streak: 0 }, ...previous].slice(0, 60));
       setPanel("review");
-    } catch (error) { setError(error.message); }
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not make a card."); }
     finally { setCardBusy(false); }
   }
 
-  function reviewCard(card, remembered) {
+  function reviewCard(card: ReviewCard, remembered: boolean) {
     setCards(previous => previous.map(item => item.id === card.id ? { ...item, streak: remembered ? item.streak + 1 : 0, dueAt: Date.now() + (remembered ? [1, 3, 7, 14][Math.min(item.streak, 3)] : 1) * day } : item));
     setRevealedCard(null);
   }

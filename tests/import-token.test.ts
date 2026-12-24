@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { signJob, readJob } from "../lib/import-token.js";
+import { signJob, readJob } from "../lib/import-token.ts";
 
 test("document job tokens cannot be changed", () => {
   process.env.PANNA_JOB_SECRET = "test-secret-for-import-signatures";

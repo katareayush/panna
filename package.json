@@ -5,9 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "typecheck": "tsc --noEmit",
     "start": "next start",
-    "test": "node --test",
-    "sarvam:check": "node --env-file=.env scripts/sarvam-check.mjs"
+    "test": "node --test tests/*.test.ts",
+    "sarvam:check": "node --env-file=.env scripts/sarvam-check.mts"
   },
   "dependencies": {
     "next": "^16.5.3",
@@ -16,8 +17,12 @@
     "sarvamai": "^1.1.25"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.7.1",
     "postcss": "^8.5.35",
-    "tailwindcss": "^3.4.19"
+    "tailwindcss": "^3.4.19",
+    "typescript": "^7.1.2"
   }
 }

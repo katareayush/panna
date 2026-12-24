@@ -1,4 +1,6 @@
-export const samples = [
+import type { ReadingDocument } from "./types";
+
+export const samples: ReadingDocument[] = [
   {
     id: "sample-hindi",
     title: "बारिश के बाद की किताबें",

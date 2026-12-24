@@ -3,13 +3,19 @@ import { sarvamClient, validPassage, replyText } from "../../../lib/sarvam";
 
 export const runtime = "nodejs";
 
-export async function POST(request) {
-  const body = await request.json().catch(() => ({}));
+type Turn = { role: "user" | "assistant"; content: string };
+
+function isTurn(value: unknown): value is Turn {
+  return typeof value === "object" && value !== null && "role" in value && "content" in value && (value.role === "user" || value.role === "assistant") && typeof value.content === "string" && value.content.length <= 1600;
+}
+
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => ({})) as { passage?: unknown; message?: unknown; history?: unknown };
   const { passage, message, history = [] } = body;
   if (!validPassage(passage) || typeof message !== "string" || !message.trim() || message.length > 1000 || !Array.isArray(history) || history.length > 16) {
     return NextResponse.json({ error: "Choose a passage and enter a short message." }, { status: 400 });
   }
-  const turns = history.filter(turn => ["user", "assistant"].includes(turn?.role) && typeof turn.content === "string" && turn.content.length <= 1600).slice(-10);
+  const turns = history.filter(isTurn).slice(-10);
   try {
     const response = await sarvamClient().chat.completionsV2({
       model: "sarvam-105b-conversations",
@@ -21,6 +27,6 @@ export async function POST(request) {
     });
     return NextResponse.json({ reply: replyText(response) });
   } catch (error) {
-    return NextResponse.json({ error: error.message === "Sarvam is not configured." ? error.message : "Panna could not respond right now. Please try again." }, { status: 502 });
+    return NextResponse.json({ error: error instanceof Error && error.message === "Sarvam is not configured." ? error.message : "Panna could not respond right now. Please try again." }, { status: 502 });
   }
 }

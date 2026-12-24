@@ -1,6 +1,6 @@
 # Panna · पन्ना
 
-A reading companion for India. Read a page, talk it through in your language, and return to the ideas you want to remember.
+A Next.js and TypeScript reading companion for India. Read a page, talk it through in your language, and return to the ideas you want to remember.
 
 ## Current build
 
@@ -21,7 +21,7 @@ Requires Node.js 24 or later.
 2. Copy `.env.example` to `.env` and set `SARVAM_API_KEY` and a random `PANNA_JOB_SECRET`.
 3. Run `npm run dev -- --port 3001`, then open `http://localhost:3001`.
 
-Run `npm run sarvam:check` for one Sarvam API call, `npm test` for local checks, and `npm run build` for the production build.
+Run `npm run sarvam:check` for one Sarvam API call, `npm run typecheck` for strict TypeScript checks, `npm test` for local checks, and `npm run build` for the production build.
 
 Uploaded files are sent to Sarvam Vision for parsing. The app keeps the extracted text in the current browser only. This local preview has no sign-in or shared library; add production authentication and storage before public deployment.
 
