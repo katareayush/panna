@@ -44,4 +44,6 @@ export type RecallAttempt = {
   sourceParagraph?: number;
   sourceExcerpt?: string;
   sourceLocation?: string;
+  reflection?: string;
+  reflectedAt?: number;
 };

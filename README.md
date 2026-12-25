@@ -15,7 +15,7 @@ Live app: [panna.katareayush.com](https://panna.katareayush.com).
 - Translate a selected line or a full page with Mayura. Full-page reading pairs each original paragraph with its translation; readers can choose native or Roman script for Indian-language output.
 - Choose a Panna language for the interface, discussion, and cards. Existing cards translate when the language changes.
 - Save a living bookmark with the current paragraph and a thought. Return to that place, review a related card, and see reading days from the last week.
-- Set a small goal for the next reading session. On return, recall what stayed with you before revealing your saved thought or requesting an AI recap; recall responses remain with your shelf.
+- Set a small goal for the next reading session. On return, recall what stayed with you before revealing your saved thought or requesting an AI recap. Compare that memory with the earlier thought and source passage, then save what changed in your understanding; these responses remain with your shelf.
 - Import Kindle highlights and notes from a user-provided `My Clippings.txt` file. Panna groups them by book and keeps their Kindle locations. It does not access purchased Kindle books or sync the live Kindle reading position.
 - Photograph a paper-book page with a phone camera and read it through Sarvam Vision. Add further pages to the same book.
 - Generate a short, spoiler-safe return brief from the saved page and thought using Sarvam 105B; Mayura renders it in the chosen language.

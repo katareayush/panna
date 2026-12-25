@@ -29,6 +29,7 @@
 .brand svg, .heading svg { color: var(--clay); }
 .header .library { margin-left: auto; padding: 11px 16px; border-radius: 11px; }
 .header .savePlace { padding: 11px 14px; border-radius: 11px; color: var(--clay); }
+.header .accountLink { padding: 10px 13px; border: 1px solid var(--line); border-radius: 11px; color: var(--clay); font-weight: 600; white-space: nowrap; }
 .header .jump { display: none; }
 .shelfAccount { margin: 0 10px 18px; padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .shelfAccount span { overflow: hidden; text-overflow: ellipsis; }
@@ -92,17 +93,21 @@
 .pdfCanvasHost p { margin: 20px; }
 .originalViewer img { display: block; width: 100%; height: auto; }
 .originalViewer > p { padding: 12px 18px; color: var(--muted); font-size: 12px; }
-.bookmarkBar { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 18px 22px; margin-bottom: 20px; background: #f5e9d9; border: 1px solid #e7d2bd; border-radius: 15px; }
-.bookmarkBar > div:first-child { display: grid; gap: 4px; }
+.bookmarkBar { display: grid; gap: 18px; padding: 20px 24px; margin-bottom: 20px; background: #f5e9d9; border: 1px solid #e7d2bd; border-radius: 15px; }
+.ritualTop { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
+.ritualText { display: grid; gap: 5px; min-width: 0; }
 .bookmarkBar small { font-size: 10px; font-weight: 700; letter-spacing: .13em; color: var(--clay); }
 .bookmarkBar strong { font-size: 18px; font-weight: 520; }
 .bookmarkBar span { font-size: 12px; color: var(--muted); }
 .bookmarkBar button { white-space: nowrap; }
-.returnActions { display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
-.weekTrail { display: flex; gap: 6px; margin-top: 8px; }
+.ritualBottom { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 18px; padding-top: 14px; border-top: 1px solid #decbb8; }
+.returnActions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.returnActions .primary { padding: 10px 16px; }
+.returnActions .secondary { padding: 10px 12px; }
+.weekTrail { display: flex; flex: none; gap: 6px; }
 .weekTrail span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #d4bda8; font-size: 10px; color: var(--muted); }
 .weekTrail .activeDay { background: var(--clay); border-color: var(--clay); color: white; }
-.goalPicker { display: flex; align-items: center; gap: 9px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+.goalPicker { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .goalPicker select { padding: 7px 9px; border: 1px solid #d4bda8; border-radius: 8px; background: #fffaf2; color: var(--ink); font-size: 12px; }
 .thoughtReminder, .savedNotice { margin: 0 4px 20px; padding: 13px 18px; border-left: 3px solid var(--clay); color: #5c4435; background: #fffaf2; line-height: 1.5; }
 .recallPrompt, .recallResult { margin-bottom: 20px; padding: 22px; border: 1px solid #dec6af; border-radius: 15px; background: #fffaf2; }
@@ -114,6 +119,15 @@
 .recallResult > div { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .recallResult strong { color: var(--clay); font-size: 12px; }
 .recallResult p { margin-top: 7px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comparisonGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.comparisonGrid > div { padding: 14px; border-radius: 10px; background: white; min-width: 0; }
+.comparisonGrid > div:last-child { background: #f5eadc; }
+.reflectionForm { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.reflectionForm h3 { font-size: 18px; font-weight: 550; }
+.reflectionForm label { display: block; margin: 8px 0 10px; color: var(--muted); line-height: 1.5; }
+.reflectionForm textarea { display: block; width: 100%; padding: 12px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; background: white; line-height: 1.5; }
+.reflectionForm > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.reflectionForm small { color: var(--clay); font-size: 12px; }
 .recallHistory { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 .recallHistory summary { cursor: pointer; color: var(--clay); font-size: 12px; font-weight: 600; }
 .recallHistory > div { margin-top: 14px; padding: 12px; border-radius: 10px; background: white; }
@@ -255,13 +269,18 @@
   .bilingualPair > div:last-child { border-left: 0; padding-left: 0; }
 }
 @media (max-width: 600px) {
+  .comparisonGrid { grid-template-columns: minmax(0, 1fr); }
   .header { padding: 16px 5%; gap: 3px; flex-wrap: wrap; }
   .header .brand { font-size: 23px; gap: 5px; }
   .brand svg { width: 26px; }
   .header button, .header .library, .header .jump { padding: 10px; font-size: 13px; gap: 4px; }
   .header .savePlace { font-size: 0; gap: 0; }
   .header .savePlace svg { width: 19px; height: 19px; }
-  .bookmarkBar { align-items: flex-start; flex-direction: column; padding: 15px; }
+  .bookmarkBar { padding: 15px; gap: 14px; }
+  .ritualTop { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .ritualBottom { align-items: stretch; flex-direction: column; }
+  .returnActions { justify-content: flex-start; }
+  .returnActions .primary { flex: 1; }
   .layout { margin-top: 16px; width: 89%; }
   .companion { scroll-margin-top: 136px; }
   .story { padding: 24px 0 12px; }

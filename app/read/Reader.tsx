@@ -72,6 +72,7 @@ export default function Reader() {
   const [recallAttempts, setRecallAttempts] = useState<RecallAttempt[]>([]);
   const [recallOpen, setRecallOpen] = useState(false);
   const [recallAnswer, setRecallAnswer] = useState("");
+  const [reflectionDraft, setReflectionDraft] = useState("");
   const [showStop, setShowStop] = useState(false);
   const [thought, setThought] = useState("");
   const [kindleLocation, setKindleLocation] = useState("");
@@ -147,6 +148,7 @@ export default function Reader() {
   const bookmark = bookmarks[selected.id];
   const recallsForBook = recallAttempts.filter(attempt => attempt.documentId === selected.id);
   const latestRecall = bookmark && recallsForBook.filter(attempt => attempt.bookmarkSavedAt === bookmark.savedAt).slice(-1)[0];
+  const comparisonSource = bookmark && (bookmark.sourceExcerpt || (selected.pages?.[bookmark.page ?? 0] || selected.text).split(/\n\s*\n/)[bookmark.paragraph]?.trim().slice(0, 320));
   const currentPage = Math.min(pageByDoc[selected.id] ?? bookmark?.page ?? 0, (selected.pageCount || selected.pages?.length || 1) - 1);
   const pageCount = selected.pageCount || selected.pages?.length || 1;
   const pageText = selected.pages ? selected.pages[currentPage] || "" : selected.text;
@@ -242,6 +244,7 @@ export default function Reader() {
 
   useEffect(() => { setTranslationTarget(uiLanguage); }, [uiLanguage]);
   useEffect(() => { setReadTranslated(false); setTrailResult(null); setReturnBrief(null); }, [uiLanguage]);
+  useEffect(() => { setReflectionDraft(latestRecall?.reflection || ""); }, [selected.id, bookmark?.savedAt, latestRecall?.answeredAt, latestRecall?.reflection]);
 
   useEffect(() => {
     const toTranslate = cards.filter(card => card.documentId === selected.id && card.languageCode !== uiLanguage && !cardTranslations[`${uiLanguage}:${card.id}`]);
@@ -420,6 +423,14 @@ export default function Reader() {
     setRecallAttempts(previous => [...previous.filter(attempt => attempt.documentId !== selected.id || attempt.bookmarkSavedAt !== bookmark.savedAt), { documentId: selected.id, bookmarkSavedAt: bookmark.savedAt, answeredAt: Date.now(), answer, savedThought: bookmark.thought, sourcePage: bookmark.page, sourceParagraph: bookmark.paragraph, sourceExcerpt: bookmark.sourceExcerpt, sourceLocation: bookmark.externalLocation }].slice(-120));
     setRecallOpen(false);
     setRecallAnswer("");
+  }
+
+  function saveReflection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const reflection = reflectionDraft.trim().slice(0, 500);
+    if (!latestRecall || !reflection || reflection === latestRecall.reflection) return;
+    setRecallAttempts(previous => previous.map(attempt => attempt.documentId === latestRecall.documentId && attempt.bookmarkSavedAt === latestRecall.bookmarkSavedAt && attempt.answeredAt === latestRecall.answeredAt ? { ...attempt, reflection, reflectedAt: Date.now() } : attempt));
+    setReflectionDraft(reflection);
   }
 
   async function prepareReturn() {
@@ -731,6 +742,7 @@ export default function Reader() {
       <button className={s.library} onClick={() => shelf.current?.showModal()}><Icon name="shelf" />{t("shelf")}</button>
       <button className={s.savePlace} onClick={() => { setShowStop(true); setSavedNotice(""); setError(""); }}><Icon name="book" />{t("savePlace")}</button>
       <LanguagePicker value={uiLanguage} onChange={setUiLanguage} label={t("languageLabel")} />
+      {account ? <button className={s.accountLink} onClick={() => shelf.current?.showModal()}>{t("accountMenu")}</button> : <a className={s.accountLink} href="/auth">{t("authSignIn")}</a>}
       <a href="#companion" className={s.jump} aria-label={t("companion")}><Icon name="chat" /></a>
       <button className={s.primary} disabled={busy} onClick={() => openAdd("paste")}>
         <Icon name="plus" />{t("add")}
@@ -767,15 +779,18 @@ export default function Reader() {
     <div className={s.layout}>
       <article className={s.paper}>
         <section className={s.bookmarkBar} aria-label="Reading habit">
-          <div><small>{t("readingRitual")}</small><strong>{daysThisWeek} {t("daysInWeek")}</strong><span>{bookmark ? `${t("lastSaved")} ${new Date(bookmark.savedAt).toLocaleDateString()} · ${bookmark.externalLocation || (bookmark.page !== undefined && selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${bookmark.page + 1}` : `¶ ${bookmark.paragraph + 1}`)}` : t("readThenSave")}</span>
+          <div className={s.ritualTop}>
+            <div className={s.ritualText}><small>{t("readingRitual")}</small><strong>{daysThisWeek} {t("daysInWeek")}</strong><span>{bookmark ? `${t("lastSaved")} ${new Date(bookmark.savedAt).toLocaleDateString()} · ${bookmark.externalLocation || (bookmark.page !== undefined && selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${bookmark.page + 1}` : `¶ ${bookmark.paragraph + 1}`)}` : t("readThenSave")}</span></div>
             {ready && <div className={s.weekTrail} aria-label="Saved reading days in the last seven days">{lastSevenDays.map(item => <span key={item.key} className={readingDays.includes(item.key) ? s.activeDay : undefined} title={item.key}>{item.label.slice(0, 1)}</span>)}</div>}
-            <label className={s.goalPicker}>{t("nextSession")}<select value={readingGoals[selected.id] || 5} onChange={event => setReadingGoals(previous => ({ ...previous, [selected.id]: Number(event.target.value) }))} aria-label={t("nextSession")}>{[5, 10, 20].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label>
           </div>
-          <div className={s.returnActions}>
-            {bookmark && !latestRecall && <button className={s.primary} onClick={() => { setRecallOpen(true); setReturnBrief(null); setError(""); }}>{t("recallFirst")} →</button>}
-            <button className={bookmark && !latestRecall ? s.secondary : s.primary} onClick={continueReading}>{bookmark ? t("continueReading") : t("startReading")} →</button>
-            {bookmark && latestRecall && <button className={s.secondary} disabled={returnBusy} onClick={prepareReturn}>{returnBusy ? t("preparingReturn") : t("returnBrief")}</button>}
-            {dueCards.length > 0 && <button className={s.secondary} onClick={() => { setPanel("review"); document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{t("reviewIdeas")} ({dueCards.length})</button>}
+          <div className={s.ritualBottom}>
+            <label className={s.goalPicker}>{t("nextSession")}<select value={readingGoals[selected.id] || 5} onChange={event => setReadingGoals(previous => ({ ...previous, [selected.id]: Number(event.target.value) }))} aria-label={t("nextSession")}>{[5, 10, 20].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label>
+            <div className={s.returnActions}>
+              {bookmark && !latestRecall && <button className={s.primary} onClick={() => { setRecallOpen(true); setReturnBrief(null); setError(""); }}>{t("recallFirst")} →</button>}
+              <button className={bookmark && !latestRecall ? s.secondary : s.primary} onClick={continueReading}>{bookmark ? t("continueReading") : t("startReading")} →</button>
+              {bookmark && latestRecall && <button className={s.secondary} disabled={returnBusy} onClick={prepareReturn}>{returnBusy ? t("preparingReturn") : t("returnBrief")}</button>}
+              {dueCards.length > 0 && <button className={s.secondary} onClick={() => { setPanel("review"); document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{t("reviewIdeas")} ({dueCards.length})</button>}
+            </div>
           </div>
         </section>
         {recallOpen && bookmark && !latestRecall && <form className={s.recallPrompt} onSubmit={saveRecall}>
@@ -789,11 +804,11 @@ export default function Reader() {
         </form>}
         {latestRecall && <section className={s.recallResult} aria-label={t("recallResult")}>
           <small>{t("recallResult")} · {recallsForBook.length} {t("returnsPracticed")}</small>
-          <div><strong>{t("youRemembered")}</strong><p>{latestRecall.answer}</p></div>
-          {bookmark?.thought && <div><strong>{t("youSaved")}</strong><p>{bookmark.thought}</p></div>}
-          {bookmark?.sourceExcerpt && <blockquote className={s.sourceExcerpt}><small>{t("sourcePassage")}</small><p>{bookmark.sourceExcerpt}</p></blockquote>}
+          <div className={s.comparisonGrid}><div><strong>{t("youRemembered")}</strong><p>{latestRecall.answer}</p></div><div><strong>{t("youSaved")}</strong><p>{bookmark?.thought || t("noEarlierThought")}</p></div></div>
+          {comparisonSource && <blockquote className={s.sourceExcerpt}><small>{t("sourcePassage")}</small><p>{comparisonSource}</p></blockquote>}
           <button type="button" className={s.secondary} onClick={() => openSource(bookmark?.page, bookmark?.paragraph)}>{t("returnToSource")} · {bookmark?.externalLocation || (selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${(bookmark?.page ?? 0) + 1}` : `¶ ${(bookmark?.paragraph ?? 0) + 1}`)}</button>
-          {recallsForBook.length > 1 && <details className={s.recallHistory}><summary>{t("earlierReturns")} ({recallsForBook.length - 1})</summary>{recallsForBook.filter(attempt => attempt !== latestRecall).slice(-5).reverse().map(attempt => <div key={`${attempt.bookmarkSavedAt}:${attempt.answeredAt}`}><small>{new Date(attempt.answeredAt).toLocaleDateString()}</small><p><strong>{t("youRemembered")}</strong> {attempt.answer}</p>{attempt.savedThought && <p><strong>{t("youSaved")}</strong> {attempt.savedThought}</p>}{attempt.sourceExcerpt && <blockquote className={s.sourceExcerpt}><small>{t("sourcePassage")}</small><p>{attempt.sourceExcerpt}</p></blockquote>}{(attempt.sourcePage !== undefined || attempt.sourceParagraph !== undefined) && <button type="button" className={s.secondary} onClick={() => openSource(attempt.sourcePage, attempt.sourceParagraph)}>{t("returnToSource")} · {attempt.sourceLocation || (selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${(attempt.sourcePage ?? 0) + 1}` : `¶ ${(attempt.sourceParagraph ?? 0) + 1}`)}</button>}</div>)}</details>}
+          <form className={s.reflectionForm} onSubmit={saveReflection}><h3>{t("compareHeading")}</h3><label htmlFor="reader-reflection">{t("comparePrompt")}</label><textarea id="reader-reflection" value={reflectionDraft} onChange={event => setReflectionDraft(event.target.value)} rows={3} maxLength={500} placeholder={t("comparePlaceholder")} /><div>{latestRecall.reflection && reflectionDraft.trim() === latestRecall.reflection && <small role="status">{t("reflectionSaved")}</small>}<button className={s.primary} disabled={!reflectionDraft.trim() || reflectionDraft.trim() === latestRecall.reflection}>{t("saveReflection")}</button></div></form>
+          {recallsForBook.length > 1 && <details className={s.recallHistory}><summary>{t("earlierReturns")} ({recallsForBook.length - 1})</summary>{recallsForBook.filter(attempt => attempt !== latestRecall).slice(-5).reverse().map(attempt => <div key={`${attempt.bookmarkSavedAt}:${attempt.answeredAt}`}><small>{new Date(attempt.answeredAt).toLocaleDateString()}</small><p><strong>{t("youRemembered")}</strong> {attempt.answer}</p>{attempt.savedThought && <p><strong>{t("youSaved")}</strong> {attempt.savedThought}</p>}{attempt.reflection && <p><strong>{t("yourReflection")}</strong> {attempt.reflection}</p>}{attempt.sourceExcerpt && <blockquote className={s.sourceExcerpt}><small>{t("sourcePassage")}</small><p>{attempt.sourceExcerpt}</p></blockquote>}{(attempt.sourcePage !== undefined || attempt.sourceParagraph !== undefined) && <button type="button" className={s.secondary} onClick={() => openSource(attempt.sourcePage, attempt.sourceParagraph)}>{t("returnToSource")} · {attempt.sourceLocation || (selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${(attempt.sourcePage ?? 0) + 1}` : `¶ ${(attempt.sourceParagraph ?? 0) + 1}`)}</button>}</div>)}</details>}
         </section>}
         {returnBrief && <section className={s.returnBrief} aria-label={t("returnBrief")}><small>SARVAM 105B · {t("returnBrief")}</small><p>{returnBrief.recap}</p><div><strong>{t("returnQuestion")}</strong><span>{returnBrief.returnQuestion}</span></div><div><strong>{t("nextSmallStep")}</strong><span>{returnBrief.nextStep}</span></div><footer><span>{t("returnSource")}</span><button className={s.primary} onClick={continueReading}>{t("continueReading")} →</button></footer></section>}
         {savedNotice && <p className={s.savedNotice} role="status">{savedNotice}</p>}

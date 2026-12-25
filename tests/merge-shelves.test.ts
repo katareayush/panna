@@ -4,12 +4,13 @@ import { hasReading, mergeShelves } from "../lib/merge-shelves.ts";
 
 test("merges progress and remaps document and original-file collisions", () => {
   const account = { custom: [{ id: "same", title: "Account", author: "A", language: "English", source: "PDF", text: "A" }], cards: [], bookmarks: { same: { paragraph: 1, thought: "old", savedAt: 1 } }, readingDays: ["2026-12-24"] };
-  const guest = { custom: [{ id: "same", title: "Guest", author: "B", language: "Hindi", source: "PDF", text: "B" }], cards: [{ id: "card", documentId: "same", question: "Q", answer: "A", dueAt: 0, streak: 0 }], bookmarks: { same: { paragraph: 2, thought: "new", savedAt: 2 } }, readingGoals: { same: 10 }, recallAttempts: [{ documentId: "same", bookmarkSavedAt: 2, answeredAt: 3, answer: "I remember the rain." }], readingDays: ["2026-12-25"] };
+  const guest = { custom: [{ id: "same", title: "Guest", author: "B", language: "Hindi", source: "PDF", text: "B" }], cards: [{ id: "card", documentId: "same", question: "Q", answer: "A", dueAt: 0, streak: 0 }], bookmarks: { same: { paragraph: 2, thought: "new", savedAt: 2 } }, readingGoals: { same: 10 }, recallAttempts: [{ documentId: "same", bookmarkSavedAt: 2, answeredAt: 3, answer: "I remember the rain.", reflection: "I see why the rain matters now.", reflectedAt: 4 }], readingDays: ["2026-12-25"] };
   const result = mergeShelves(account, guest, () => "new-id");
   assert.deepEqual(result.state.custom?.map(doc => doc.id), ["same", "new-id"]);
   assert.equal(result.state.cards?.[0].documentId, "new-id");
   assert.equal(result.state.bookmarks?.["new-id"].thought, "new");
   assert.equal(result.state.recallAttempts?.[0].documentId, "new-id");
+  assert.equal(result.state.recallAttempts?.[0].reflection, "I see why the rain matters now.");
   assert.equal(result.state.readingGoals?.["new-id"], 10);
   assert.equal(result.fileId("same:page:1"), "new-id:page:1");
   assert.deepEqual(result.state.readingDays, ["2026-12-24", "2026-12-25"]);

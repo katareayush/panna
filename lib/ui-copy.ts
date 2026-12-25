@@ -1,4 +1,4 @@
-export const uiCopyVersion = 19;
+export const uiCopyVersion = 21;
 
 export const uiCopy = {
   shelf: "My shelf",
@@ -15,6 +15,7 @@ export const uiCopy = {
   syncError: "Saved on this device. Cloud sync is unavailable.",
   accountShelfTip: "Keep this shelf with an account.",
   accountAction: "Create account or sign in",
+  accountMenu: "Account",
   signOut: "Sign out",
   authSignIn: "Sign in",
   authSignUp: "Create account",
@@ -99,6 +100,13 @@ export const uiCopy = {
   returnsPracticed: "returns practiced",
   youRemembered: "What you remembered today",
   youSaved: "What you saved last time",
+  noEarlierThought: "You saved a place without a thought.",
+  compareHeading: "Connect what you remembered",
+  comparePrompt: "What changed, or what makes more sense now?",
+  comparePlaceholder: "I used to think… Now I notice…",
+  saveReflection: "Save my reflection",
+  reflectionSaved: "Reflection saved with this return.",
+  yourReflection: "What you noticed later",
   earlierReturns: "Earlier returns",
   sourcePassage: "Passage you saved",
   returnToSource: "Open source",
