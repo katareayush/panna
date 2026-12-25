@@ -3,6 +3,7 @@ import { sarvamClient } from "../../../lib/sarvam";
 import { productLanguages } from "../../../lib/ui-copy";
 
 export const runtime = "nodejs";
+type Script = "native" | "roman";
 
 function chunks(text: string): string[] {
   const result: string[] = [];
@@ -18,17 +19,19 @@ function chunks(text: string): string[] {
 }
 
 export async function POST(request: Request) {
-  const { text, language } = await request.json().catch(() => ({})) as { text?: unknown; language?: unknown };
-  if (typeof text !== "string" || text.trim().length < 10 || text.length > 16000 || !productLanguages.some(item => item[0] === language)) return NextResponse.json({ error: "Choose a page and language." }, { status: 400 });
+  const { text, language, script } = await request.json().catch(() => ({})) as { text?: unknown; language?: unknown; script?: unknown };
+  if (typeof text !== "string" || text.trim().length < 10 || text.length > 16000 || !productLanguages.some(item => item[0] === language) || (script !== undefined && script !== "native" && script !== "roman") || (language === "en-IN" && script === "roman")) return NextResponse.json({ error: "Choose a page, language, and supported script." }, { status: 400 });
   try {
     const client = sarvamClient();
-    const sections = chunks(text);
-    const translated: string[] = [];
-    for (let index = 0; index < sections.length; index += 3) {
-      const batch = await Promise.all(sections.slice(index, index + 3).map(input => client.text.translate({ input, source_language_code: "auto", target_language_code: language as "hi-IN", model: "mayura:v1", mode: "modern-colloquial" })));
-      translated.push(...batch.map(item => item.translated_text));
+    const sections = text.split(/\n\s*\n/);
+    const pieces = sections.flatMap((section, paragraph) => chunks(section).map(input => ({ paragraph, input })));
+    const translated = sections.map(() => [] as string[]);
+    for (let index = 0; index < pieces.length; index += 3) {
+      const batch = await Promise.all(pieces.slice(index, index + 3).map(({ input }) => client.text.translate({ input, source_language_code: "auto", target_language_code: language as "hi-IN", model: "mayura:v1", mode: "modern-colloquial", ...(language === "en-IN" ? {} : { output_script: (script as Script) === "roman" ? "roman" as const : "fully-native" as const }) })));
+      batch.forEach((item, offset) => translated[pieces[index + offset].paragraph].push(item.translated_text));
     }
-    return NextResponse.json({ translation: translated.join(" ") });
+    const paragraphs = translated.map(parts => parts.join(" "));
+    return NextResponse.json({ translation: paragraphs.join("\n\n"), paragraphs });
   } catch {
     return NextResponse.json({ error: "Could not translate this page right now." }, { status: 502 });
   }

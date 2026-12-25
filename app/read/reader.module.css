@@ -133,6 +133,16 @@
 .markedParagraph { background: #f8ecdc; border-radius: 7px; box-shadow: 0 0 0 6px #f8ecdc; }
 .copy p { scroll-margin-top: 105px; }
 .story { max-width: 680px; margin: auto; padding: clamp(26px, 4svh, 40px) 2% 40px; overflow-wrap: anywhere; }
+.story:has(.bilingualReading) { max-width: 900px; }
+.bilingualPair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-bottom: 26px; border-bottom: 1px solid var(--line); }
+.bilingualPair > div { min-width: 0; }
+.bilingualPair > div:last-child { border-left: 1px solid var(--line); padding-left: 20px; }
+.bilingualPair small { display: block; margin-bottom: 9px; color: var(--clay); font: 700 10px/1.4 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+.copy .bilingualPair p { margin-bottom: 22px; }
+.scriptSwitch { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; border: 0; padding: 0; }
+.scriptSwitch legend { padding: 0; color: var(--muted); font-size: 11px; }
+.tools .scriptSwitch button { width: auto; padding: 6px 8px; height: auto; border-radius: 7px; background: var(--tint); color: var(--clay); font-size: 11px; }
+.tools .scriptSwitch button[aria-pressed=true] { background: var(--clay); color: white; }
 .tools { font-size: 13px; color: var(--muted); gap: 18px; flex-wrap: wrap; }
 .tools span:first-child { color: var(--clay); font-weight: 500; }
 .tools span { gap: 5px; }
@@ -140,7 +150,7 @@
 .tools div { margin-left: auto; gap: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .tools button { height: 32px; width: 38px; color: var(--ink); }
 .tools .readLanguage { width: auto; height: auto; padding: 7px 10px; border-radius: 8px; background: var(--tint); color: var(--clay); font-size: 12px; }
-.tools button:last-child { border-left: 1px solid var(--line); font-size: 16px; }
+.tools > div > button:last-child { border-left: 1px solid var(--line); font-size: 16px; }
 .story h1 { margin-top: 32px; font-size: clamp(40px, 3.8vw, 56px); line-height: 1.15; letter-spacing: -.035em; text-wrap: balance; }
 .story [lang=hi] h1 { font-size: clamp(32px, 2.8vw, 42px); font-weight: 420; line-height: 1.5; letter-spacing: -.018em; }
 .copy { margin-top: 32px; line-height: 1.8; color: #463529; font-weight: 380; }
@@ -239,6 +249,10 @@
   .header .jump { display: flex; padding: 11px; }
   .companion { position: static; max-height: none; scroll-margin-top: 100px; }
   .compose input, .dialog :is(input, textarea, select) { font-size: 16px; }
+}
+@media (max-width: 700px) {
+  .bilingualPair { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .bilingualPair > div:last-child { border-left: 0; padding-left: 0; }
 }
 @media (max-width: 600px) {
   .header { padding: 16px 5%; gap: 3px; flex-wrap: wrap; }

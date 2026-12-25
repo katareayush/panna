@@ -18,6 +18,8 @@ import type { ChatMessage, ReadingBookmark, ReadingDocument, RecallAttempt, Revi
 
 const storageKey = "panna:reader:v1";
 const day = 24 * 60 * 60 * 1000;
+type TranslationScript = "native" | "roman";
+type PageTranslation = { paragraphs: string[]; translation: string };
 type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; pageByDoc?: Record<string, number>; readingGoals?: Record<string, number>; recallAttempts?: RecallAttempt[]; uiLanguage?: string };
 const localDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const languages = [
@@ -79,6 +81,7 @@ export default function Reader() {
   const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
   const [selectedText, setSelectedText] = useState("");
   const [translationTarget, setTranslationTarget] = useState("hi-IN");
+  const [translationScript, setTranslationScript] = useState<TranslationScript>("native");
   const [translation, setTranslation] = useState("");
   const [translationBusy, setTranslationBusy] = useState(false);
   const [pageByDoc, setPageByDoc] = useState<Record<string, number>>({});
@@ -88,7 +91,8 @@ export default function Reader() {
   const [uiLanguage, setUiLanguage] = useState("en-IN");
   const [localizedCopy, setLocalizedCopy] = useState<Partial<Record<UiKey, string>>>({});
   const [cardTranslations, setCardTranslations] = useState<Record<string, { question: string; answer: string }>>({});
-  const [translatedPages, setTranslatedPages] = useState<Record<string, string>>({});
+  const [translatedPages, setTranslatedPages] = useState<Record<string, PageTranslation>>({});
+  const [pageScript, setPageScript] = useState<TranslationScript>("native");
   const [readTranslated, setReadTranslated] = useState(false);
   const [translatingPage, setTranslatingPage] = useState(false);
   const [ready, setReady] = useState(false);
@@ -148,8 +152,8 @@ export default function Reader() {
   const pageText = selected.pages ? selected.pages[currentPage] || "" : selected.text;
   const pageLocation = selected.locations?.[currentPage];
   const originalFileId = selected.kind === "paper" ? `${selected.id}:page:${currentPage}` : selected.id;
-  const translatedPageKey = `${selected.id}:${currentPage}:${uiLanguage}`;
-  const displayText = readTranslated ? translatedPages[translatedPageKey] || pageText : pageText;
+  const translatedPageKey = `${selected.id}:${currentPage}:${uiLanguage}:${pageScript}`;
+  const pageTranslation = readTranslated ? translatedPages[translatedPageKey] : undefined;
   const currentPassage = pageText.trim().length >= 80 ? pageText.slice(0, 16000) : pageText.trim() ? (selected.pages || [selected.text]).slice(Math.max(0, currentPage - 1), currentPage + 2).join("\n\n").slice(0, 16000) : "";
   const paragraphs = pageText.split(/\n\s*\n/);
   const weekStart = new Date();
@@ -461,7 +465,7 @@ export default function Reader() {
   }
 
   function currentParagraph() {
-    if (showOriginal || readTranslated) return 0;
+    if (showOriginal) return 0;
     const elements = [...document.querySelectorAll<HTMLElement>("[data-reading-paragraph]")];
     const readingLine = window.innerHeight * 0.45;
     const visible = elements.findIndex(element => element.getBoundingClientRect().bottom > readingLine);
@@ -538,7 +542,7 @@ export default function Reader() {
     if (!selectedText || translationBusy) return;
     setTranslationBusy(true); setError("");
     try {
-      const response = await fetch("/api/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: selectedText, target: translationTarget }) });
+      const response = await fetch("/api/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: selectedText, target: translationTarget, script: translationTarget === "en-IN" ? "native" : translationScript }) });
       const result = await response.json() as { translation?: string; error?: string };
       if (!response.ok || !result.translation) throw new Error(result.error || "Could not translate this selection.");
       setTranslation(result.translation);
@@ -546,15 +550,17 @@ export default function Reader() {
     finally { setTranslationBusy(false); }
   }
 
-  async function translateCurrentPage() {
-    if (translatedPages[translatedPageKey]) { setReadTranslated(true); setShowOriginal(false); return; }
+  async function translateCurrentPage(script: TranslationScript = pageScript) {
+    const key = `${selected.id}:${currentPage}:${uiLanguage}:${script}`;
+    if (translatedPages[key]) { setPageScript(script); setReadTranslated(true); setShowOriginal(false); return; }
     if (translatingPage) return;
     setTranslatingPage(true); setError("");
     try {
-      const response = await fetch("/api/translate-page", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: pageText.slice(0, 16000), language: uiLanguage }) });
-      const result = await response.json() as { translation?: string; error?: string };
-      if (!response.ok || !result.translation) throw new Error(result.error || "Could not translate this page.");
-      setTranslatedPages(previous => ({ ...previous, [translatedPageKey]: result.translation! }));
+      const response = await fetch("/api/translate-page", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: pageText.slice(0, 16000), language: uiLanguage, script: uiLanguage === "en-IN" ? "native" : script }) });
+      const result = await response.json() as { translation?: string; paragraphs?: string[]; error?: string };
+      if (!response.ok || !result.translation || !Array.isArray(result.paragraphs)) throw new Error(result.error || "Could not translate this page.");
+      setTranslatedPages(previous => ({ ...previous, [key]: { translation: result.translation!, paragraphs: result.paragraphs! } }));
+      setPageScript(script);
       setReadTranslated(true);
       setShowOriginal(false);
     } catch (error) { setError(error instanceof Error ? error.message : "Could not translate this page."); }
@@ -809,15 +815,16 @@ export default function Reader() {
             <span>{selected.source}</span>
             <span><Icon name="clock" />{Math.max(1, Math.ceil(pageText.split(/\s+/).length / 180))} {t("minRead")}</span>
             {!selected.pages && <button className={s.readLanguage} disabled={translatingPage} onClick={() => readTranslated ? setReadTranslated(false) : translateCurrentPage()}>{translatingPage ? t("translatingPage") : readTranslated ? t("showSourceText") : t("readInLanguage")}</button>}
+            {readTranslated && uiLanguage !== "en-IN" && <fieldset className={s.scriptSwitch}><legend>{t("scriptChoice")}</legend><button type="button" aria-pressed={pageScript === "native"} disabled={translatingPage} onClick={() => translateCurrentPage("native")}>{t("nativeScript")}</button><button type="button" aria-pressed={pageScript === "roman"} disabled={translatingPage} onClick={() => translateCurrentPage("roman")}>{t("romanScript")}</button></fieldset>}
             <div>
               <button aria-label="Decrease text size" disabled={scale <= -2} onClick={() => setScale(scale - 1)}>A−</button>
               <button aria-label="Increase text size" disabled={scale >= 3} onClick={() => setScale(scale + 1)}>A+</button>
             </div>
           </div>
-          <div lang={readTranslated ? uiLanguage : languages.find(item => item[1] === selected.language)?.[0] === "indic" ? undefined : languages.find(item => item[1] === selected.language)?.[0]}>
+          <div>
             <h1 className={hindi ? "font-deva" : selected.language === "English" ? accent.className : "font-editorial"}>{selected.title}</h1>
-            <div data-language={selected.language} className={`reader-copy ${s.copy}`} onMouseUp={captureSelection} onTouchEnd={captureSelection} style={{fontSize: `calc(${hindi ? "1.18rem" : "1.35rem"} + ${scale * 2}px)`}}>
-              {displayText.split(/\n\s*\n/).map((paragraph, index) => <p key={index} id={`reading-paragraph-${index}`} data-reading-paragraph className={!readTranslated && bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p>)}
+            <div data-language={selected.language} className={`reader-copy ${s.copy} ${pageTranslation ? s.bilingualReading : ""}`} onMouseUp={captureSelection} onTouchEnd={captureSelection} style={{fontSize: `calc(${hindi ? "1.18rem" : "1.35rem"} + ${scale * 2}px)`}}>
+              {pageText.split(/\n\s*\n/).map((paragraph, index) => pageTranslation ? <div className={s.bilingualPair} key={index}><div><small>{t("bilingualSource")}</small><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p></div><div><small>{t("bilingualTranslation")} · {productLanguages.find(([code]) => code === uiLanguage)?.[1]}</small><p lang={uiLanguage}>{pageTranslation.paragraphs[index] || ""}</p></div></div> : <p key={index} id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p>)}
             </div>
           </div>
           <footer>
@@ -888,6 +895,7 @@ export default function Reader() {
           <p>{t("languageTip")}</p>
           <blockquote>{selectedText || t("selectText")}</blockquote>
           <label>{t("translateInto")}<select value={translationTarget} onChange={event => { setTranslationTarget(event.target.value); setTranslation(""); }}>{productLanguages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
+          {translationTarget !== "en-IN" && <label>{t("scriptChoice")}<select value={translationScript} onChange={event => { setTranslationScript(event.target.value as TranslationScript); setTranslation(""); }}><option value="native">{t("nativeScript")}</option><option value="roman">{t("romanScript")}</option></select></label>}
           <button className={s.primary} disabled={!selectedText || translationBusy} onClick={translateSelection}>{translationBusy ? t("translating") : t("translateMayura")}</button>
           {translation && <div className={s.translation}><small>SARVAM MAYURA</small><p>{translation}</p></div>}
         </div>}
