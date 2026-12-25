@@ -35,7 +35,7 @@ The `certbot.timer` renewal timer is enabled. Verify `https://panna.katareayush.
 
 ## Neon Auth launch settings
 
-The HTTPS origin `https://panna.katareayush.com` is in Neon Auth's trusted domains. Neon Auth uses Resend custom SMTP and the sender `auth@panna.katareayush.com`. **Verify at Sign-up** is enabled with **Verification code**, and localhost access is disabled. Password reset revokes existing sessions. The SMTP test and a live signup verification email were delivered to the test inbox; a test signup and code verification succeeded on the deployed origin.
+The HTTPS origin `https://panna.katareayush.com` is in Neon Auth's trusted domains. Neon Auth uses Resend custom SMTP and the sender `auth@panna.katareayush.com`. **Verify at Sign-up** is enabled with **Verification code**, and localhost access is disabled. Password reset revokes existing sessions. Resend delivered the SMTP test and a live signup verification email. Signup, email verification, password recovery, sign-in, and session creation succeeded on the deployed origin; the temporary test account was deleted afterward.
 
 Resend has a verified sending domain for `panna.katareayush.com` in its Tokyo region. The required DKIM TXT record (`resend._domainkey.panna`) and sending CNAME records (`rsend.panna`, `send.panna`) are in Vercel DNS. The restricted sending-only key named `Panna Neon Auth SMTP` is configured in Neon Auth with host `smtp.resend.com`, port `465`, username `resend`, sender `auth@panna.katareayush.com`, and sender name `Panna`. Keep the key out of this repository.
 
