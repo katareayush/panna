@@ -38,4 +38,5 @@ export type RecallAttempt = {
   bookmarkSavedAt: number;
   answeredAt: number;
   answer: string;
+  savedThought?: string;
 };
