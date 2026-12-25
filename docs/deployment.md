@@ -35,9 +35,9 @@ The `certbot.timer` renewal timer is enabled. Verify `https://panna.katareayush.
 
 ## Neon Auth launch settings
 
-The HTTPS origin `https://panna.katareayush.com` is in Neon Auth's trusted domains. Configure a custom SMTP provider and sender, enable email verification, and disable localhost after local development ends. Password reset is configured to revoke existing sessions. Test sign-up, sign-in, and password recovery with a real inbox on the deployed origin. SMTP and the live inbox test are still pending.
+The HTTPS origin `https://panna.katareayush.com` is in Neon Auth's trusted domains. Neon Auth uses Resend custom SMTP and the sender `auth@panna.katareayush.com`; its test email was accepted for delivery. Enable **Verify at Sign-up** with **Verification code** after deploying the verification screen, and disable localhost after local development ends. Password reset is configured to revoke existing sessions. Test sign-up, sign-in, and password recovery with a real inbox on the deployed origin.
 
-Resend has a sending domain for `panna.katareayush.com` in its Tokyo region. The required DKIM TXT record (`resend._domainkey.panna`) and sending CNAME records (`rsend.panna`, `send.panna`) are in Vercel DNS and resolve publicly. Resend may show **Pending** until it finishes checking those records. Once verified, create a sending-only API key and configure Neon Auth's custom SMTP with host `smtp.resend.com`, port `465`, username `resend`, the key as password, sender `auth@panna.katareayush.com`, and sender name `Panna`. Keep the key out of this repository.
+Resend has a verified sending domain for `panna.katareayush.com` in its Tokyo region. The required DKIM TXT record (`resend._domainkey.panna`) and sending CNAME records (`rsend.panna`, `send.panna`) are in Vercel DNS. The restricted sending-only key named `Panna Neon Auth SMTP` is configured in Neon Auth with host `smtp.resend.com`, port `465`, username `resend`, sender `auth@panna.katareayush.com`, and sender name `Panna`. Keep the key out of this repository.
 
 ## Deploy updates
 

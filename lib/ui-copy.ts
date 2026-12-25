@@ -1,4 +1,4 @@
-export const uiCopyVersion = 13;
+export const uiCopyVersion = 14;
 
 export const uiCopy = {
   shelf: "My shelf",
@@ -20,6 +20,12 @@ export const uiCopy = {
   authSignUp: "Create account",
   authRecover: "Recover your account",
   authReset: "Set a new password",
+  authVerify: "Verify your email",
+  authVerifyTip: "Check your email for a verification code, then enter it here.",
+  authVerifyDone: "Email verified. Sign in to continue.",
+  authResendCode: "Resend verification code",
+  authVerificationSent: "A new verification code is on its way.",
+  authInvalidCode: "That code didn't work. Check your email and try again.",
   authSignInTip: "Your books, saved places, and cards will be waiting for you.",
   authSignUpTip: "Keep your current shelf and open it on another device.",
   authRecoverTip: "We’ll email you a code to recover your shelf.",

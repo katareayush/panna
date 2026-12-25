@@ -8,7 +8,7 @@ import { authClient } from "../../lib/auth/client";
 import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/ui-copy";
 import s from "./auth.module.css";
 
-type Mode = "signIn" | "signUp" | "recover" | "reset";
+type Mode = "signIn" | "signUp" | "verify" | "recover" | "reset";
 
 export default function AccountPage() {
   const [mode, setMode] = useState<Mode>("signIn");
@@ -51,11 +51,16 @@ export default function AccountPage() {
       if (mode === "signUp") {
         const result = await authClient.signUp.email({ email, password, name });
         if (result.error) throw new Error(authError(result.error.code));
-        window.location.assign("/read");
+        setPassword(""); setMode("verify"); setNotice(t("authVerifyTip"));
       } else if (mode === "signIn") {
         const result = await authClient.signIn.email({ email, password });
+        if (result.error?.code === "EMAIL_NOT_VERIFIED") { setPassword(""); setMode("verify"); setNotice(t("authVerifyTip")); return; }
         if (result.error) throw new Error(authError(result.error.code));
         window.location.assign("/read");
+      } else if (mode === "verify") {
+        const result = await authClient.emailOtp.verifyEmail({ email, otp: code });
+        if (result.error) throw new Error(t("authInvalidCode"));
+        setCode(""); setMode("signIn"); setNotice(t("authVerifyDone"));
       } else if (mode === "recover") {
         const result = await authClient.emailOtp.sendVerificationOtp({ email, type: "forget-password" });
         if (result.error) throw new Error(authError(result.error.code));
@@ -69,27 +74,39 @@ export default function AccountPage() {
     finally { setBusy(false); }
   }
 
-  function switchMode(next: Mode) { setMode(next); setError(""); setNotice(""); setPassword(""); }
+  async function resendVerification() {
+    if (!email || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await authClient.emailOtp.sendVerificationOtp({ email, type: "email-verification" });
+      if (result.error) throw new Error(authError(result.error.code));
+      setNotice(t("authVerificationSent"));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t("authFailed")); }
+    finally { setBusy(false); }
+  }
+
+  function switchMode(next: Mode) { setMode(next); setError(""); setNotice(""); setPassword(""); setCode(""); }
   function chooseLanguage(next: string) { setLanguage(next); localStorage.setItem("panna:language", next); }
 
   return <main className={s.page} lang={language.split("-")[0]}>
     <header className={s.header}><Brand className={s.brand} /><LanguagePicker value={language} onChange={chooseLanguage} label={t("languageLabel")} /></header>
     <section className={s.card}>
       <span className={s.eyebrow}>{t("shelf")}</span>
-      <h1>{t(mode === "signIn" ? "authSignIn" : mode === "signUp" ? "authSignUp" : mode === "recover" ? "authRecover" : "authReset")}</h1>
-      <p>{t(mode === "signUp" ? "authSignUpTip" : mode === "signIn" ? "authSignInTip" : "authRecoverTip")}</p>
+      <h1>{t(mode === "signIn" ? "authSignIn" : mode === "signUp" ? "authSignUp" : mode === "verify" ? "authVerify" : mode === "recover" ? "authRecover" : "authReset")}</h1>
+      <p>{t(mode === "signUp" ? "authSignUpTip" : mode === "signIn" ? "authSignInTip" : mode === "verify" ? "authVerifyTip" : "authRecoverTip")}</p>
       <form onSubmit={event => void submit(event)}>
         {mode === "signUp" && <label>{t("authName")}<input value={name} onChange={event => setName(event.target.value)} autoComplete="name" required maxLength={80} /></label>}
         <label>{t("authEmail")}<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
-        {mode === "reset" && <label>{t("authCode")}<input value={code} onChange={event => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" required /></label>}
-        {mode !== "recover" && <label>{mode === "reset" ? t("authNewPassword") : t("authPassword")}<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "signIn" ? "current-password" : "new-password"} minLength={8} required /></label>}
+        {(mode === "reset" || mode === "verify") && <label>{t("authCode")}<input value={code} onChange={event => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" required /></label>}
+        {mode !== "recover" && mode !== "verify" && <label>{mode === "reset" ? t("authNewPassword") : t("authPassword")}<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "signIn" ? "current-password" : "new-password"} minLength={8} required /></label>}
         {error && <p className={s.error} role="alert">{error}</p>}
         {notice && <p className={s.notice} role="status">{notice}</p>}
-        <button className={s.submit} disabled={busy}>{busy ? t("authWorking") : t(mode === "signIn" ? "authSignIn" : mode === "signUp" ? "authSignUp" : mode === "recover" ? "authSendCode" : "authReset")}</button>
+        <button className={s.submit} disabled={busy}>{busy ? t("authWorking") : t(mode === "signIn" ? "authSignIn" : mode === "signUp" ? "authSignUp" : mode === "verify" ? "authVerify" : mode === "recover" ? "authSendCode" : "authReset")}</button>
       </form>
       <nav className={s.switch} aria-label={t("authOptions")}>
         {mode !== "signIn" && <button onClick={() => switchMode("signIn")}>{t("authSignIn")}</button>}
         {mode !== "signUp" && <button onClick={() => switchMode("signUp")}>{t("authSignUp")}</button>}
+        {mode === "verify" && <button disabled={busy || !email} onClick={() => void resendVerification()}>{t("authResendCode")}</button>}
         {mode === "signIn" && <button onClick={() => switchMode("recover")}>{t("authForgot")}</button>}
       </nav>
       <Link className={s.back} href="/read">← {t("homeOpen")}</Link>
