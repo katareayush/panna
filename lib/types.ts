@@ -30,6 +30,7 @@ export type ReadingBookmark = {
   externalLocation?: string;
   paragraph: number;
   thought: string;
+  sourceExcerpt?: string;
   savedAt: number;
 };
 
@@ -39,4 +40,8 @@ export type RecallAttempt = {
   answeredAt: number;
   answer: string;
   savedThought?: string;
+  sourcePage?: number;
+  sourceParagraph?: number;
+  sourceExcerpt?: string;
+  sourceLocation?: string;
 };

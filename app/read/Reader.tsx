@@ -11,6 +11,7 @@ import s from "./reader.module.css";
 import { samples } from "../../lib/samples";
 import { deleteOriginal, loadOriginal, saveOriginal } from "../../lib/local-files";
 import { parseKindleClippings } from "../../lib/kindle";
+import { trailExcerpts } from "../../lib/trail-excerpts";
 import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/ui-copy";
 import { authClient } from "../../lib/auth/client";
 import type { ChatMessage, ReadingBookmark, ReadingDocument, RecallAttempt, ReviewCard } from "../../lib/types";
@@ -113,6 +114,7 @@ export default function Reader() {
   const [trailQuery, setTrailQuery] = useState("");
   const [trailResult, setTrailResult] = useState<{ answer: string; references: number[] } | null>(null);
   const [trailBusy, setTrailBusy] = useState(false);
+  const [trailSampled, setTrailSampled] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [cardBusy, setCardBusy] = useState(false);
@@ -127,6 +129,7 @@ export default function Reader() {
   const playingAudio = useRef<HTMLAudioElement | null>(null);
   const playingAudioUrl = useRef<string | null>(null);
   const thread = useRef<HTMLDivElement>(null);
+  const pendingSource = useRef<{ page: number; paragraph: number } | null>(null);
   const cloudReady = useRef(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const saveVersion = useRef(0);
@@ -355,6 +358,13 @@ export default function Reader() {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
   }, [messages.length, selected.id, panel, busy]);
 
+  useEffect(() => {
+    const target = pendingSource.current;
+    if (!target || currentPage !== target.page || showOriginal) return;
+    pendingSource.current = null;
+    requestAnimationFrame(() => document.getElementById(`reading-paragraph-${target.paragraph}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }, [currentPage, showOriginal, selected.id]);
+
   useEffect(() => () => {
     if (recordingTimer.current) clearTimeout(recordingTimer.current);
     if (recorder.current?.state === "recording") { recorder.current.onstop = null; recorder.current.stop(); }
@@ -384,11 +394,26 @@ export default function Reader() {
     requestAnimationFrame(() => document.getElementById(showOriginal ? "reading-source" : `reading-paragraph-${bookmark?.paragraph ?? 0}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
+  function openSource(page: number | undefined, paragraph: number | undefined) {
+    const targetPage = Math.max(0, Math.min(page ?? 0, pageCount - 1));
+    pendingSource.current = { page: targetPage, paragraph: Math.max(0, paragraph ?? 0) };
+    setReadTranslated(false);
+    setShowOriginal(false);
+    setPageByDoc(previous => ({ ...previous, [selected.id]: targetPage }));
+    requestAnimationFrame(() => {
+      const target = pendingSource.current;
+      if (target && currentPage === target.page && !showOriginal) {
+        pendingSource.current = null;
+        document.getElementById(`reading-paragraph-${target.paragraph}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  }
+
   function saveRecall(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const answer = recallAnswer.trim().slice(0, 500);
     if (!bookmark || !answer) return;
-    setRecallAttempts(previous => [...previous.filter(attempt => attempt.documentId !== selected.id || attempt.bookmarkSavedAt !== bookmark.savedAt), { documentId: selected.id, bookmarkSavedAt: bookmark.savedAt, answeredAt: Date.now(), answer, savedThought: bookmark.thought }].slice(-120));
+    setRecallAttempts(previous => [...previous.filter(attempt => attempt.documentId !== selected.id || attempt.bookmarkSavedAt !== bookmark.savedAt), { documentId: selected.id, bookmarkSavedAt: bookmark.savedAt, answeredAt: Date.now(), answer, savedThought: bookmark.thought, sourcePage: bookmark.page, sourceParagraph: bookmark.paragraph, sourceExcerpt: bookmark.sourceExcerpt, sourceLocation: bookmark.externalLocation }].slice(-120));
     setRecallOpen(false);
     setRecallAnswer("");
   }
@@ -423,7 +448,8 @@ export default function Reader() {
   async function traceIdea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (trailBusy || !trailQuery.trim()) return;
-    const sourcePages = (selected.pages || [selected.text]).slice(0, currentPage + 1).map((text, index) => ({ page: index + 1, text: text.slice(0, 1000) })).filter(item => item.text.trim()).slice(-20);
+    const { excerpts: sourcePages, sampled } = trailExcerpts(selected.pages || [selected.text], currentPage);
+    setTrailSampled(sampled);
     setTrailBusy(true); setTrailResult(null); setError("");
     try {
       const response = await fetch("/api/trail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: trailQuery.trim(), pages: sourcePages, language: uiLanguage }) });
@@ -541,7 +567,7 @@ export default function Reader() {
     const paragraph = currentParagraph();
     const note = thought.trim().slice(0, 500);
     const nearbyPassage = paragraphs.slice(Math.max(0, paragraph - 1), paragraph + 2).join("\n\n");
-    setBookmarks(previous => ({ ...previous, [documentId]: { page: currentPage, externalLocation: selected.kind === "kindle" ? kindleLocation.trim().slice(0, 40) || pageLocation : undefined, paragraph, thought: note, savedAt: Date.now() } }));
+    setBookmarks(previous => ({ ...previous, [documentId]: { page: currentPage, externalLocation: selected.kind === "kindle" ? kindleLocation.trim().slice(0, 40) || pageLocation : undefined, paragraph, thought: note, sourceExcerpt: paragraphs[paragraph]?.trim().slice(0, 320), savedAt: Date.now() } }));
     setRecallOpen(false); setReturnBrief(null);
     setReadingDays(previous => [...new Set([...previous, localDay(new Date())])].slice(-60));
     setShowStop(false);
@@ -759,7 +785,9 @@ export default function Reader() {
           <small>{t("recallResult")} · {recallsForBook.length} {t("returnsPracticed")}</small>
           <div><strong>{t("youRemembered")}</strong><p>{latestRecall.answer}</p></div>
           {bookmark?.thought && <div><strong>{t("youSaved")}</strong><p>{bookmark.thought}</p></div>}
-          {recallsForBook.length > 1 && <details className={s.recallHistory}><summary>{t("earlierReturns")} ({recallsForBook.length - 1})</summary>{recallsForBook.filter(attempt => attempt !== latestRecall).slice(-5).reverse().map(attempt => <div key={`${attempt.bookmarkSavedAt}:${attempt.answeredAt}`}><small>{new Date(attempt.answeredAt).toLocaleDateString()}</small><p><strong>{t("youRemembered")}</strong> {attempt.answer}</p>{attempt.savedThought && <p><strong>{t("youSaved")}</strong> {attempt.savedThought}</p>}</div>)}</details>}
+          {bookmark?.sourceExcerpt && <blockquote className={s.sourceExcerpt}><small>{t("sourcePassage")}</small><p>{bookmark.sourceExcerpt}</p></blockquote>}
+          <button type="button" className={s.secondary} onClick={() => openSource(bookmark?.page, bookmark?.paragraph)}>{t("returnToSource")} · {bookmark?.externalLocation || (selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${(bookmark?.page ?? 0) + 1}` : `¶ ${(bookmark?.paragraph ?? 0) + 1}`)}</button>
+          {recallsForBook.length > 1 && <details className={s.recallHistory}><summary>{t("earlierReturns")} ({recallsForBook.length - 1})</summary>{recallsForBook.filter(attempt => attempt !== latestRecall).slice(-5).reverse().map(attempt => <div key={`${attempt.bookmarkSavedAt}:${attempt.answeredAt}`}><small>{new Date(attempt.answeredAt).toLocaleDateString()}</small><p><strong>{t("youRemembered")}</strong> {attempt.answer}</p>{attempt.savedThought && <p><strong>{t("youSaved")}</strong> {attempt.savedThought}</p>}{attempt.sourceExcerpt && <blockquote className={s.sourceExcerpt}><small>{t("sourcePassage")}</small><p>{attempt.sourceExcerpt}</p></blockquote>}{(attempt.sourcePage !== undefined || attempt.sourceParagraph !== undefined) && <button type="button" className={s.secondary} onClick={() => openSource(attempt.sourcePage, attempt.sourceParagraph)}>{t("returnToSource")} · {attempt.sourceLocation || (selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${(attempt.sourcePage ?? 0) + 1}` : `¶ ${(attempt.sourceParagraph ?? 0) + 1}`)}</button>}</div>)}</details>}
         </section>}
         {returnBrief && <section className={s.returnBrief} aria-label={t("returnBrief")}><small>SARVAM 105B · {t("returnBrief")}</small><p>{returnBrief.recap}</p><div><strong>{t("returnQuestion")}</strong><span>{returnBrief.returnQuestion}</span></div><div><strong>{t("nextSmallStep")}</strong><span>{returnBrief.nextStep}</span></div><footer><span>{t("returnSource")}</span><button className={s.primary} onClick={continueReading}>{t("continueReading")} →</button></footer></section>}
         {savedNotice && <p className={s.savedNotice} role="status">{savedNotice}</p>}
@@ -854,7 +882,7 @@ export default function Reader() {
           <h3>{t("trailHeading")}</h3><p>{t("trailTip")}</p>
           <form className={s.trailForm} onSubmit={traceIdea}><input value={trailQuery} onChange={event => setTrailQuery(event.target.value)} maxLength={200} placeholder={t("trailPlaceholder")} aria-label={t("trailPlaceholder")} /><button className={s.primary} disabled={trailBusy || !trailQuery.trim()}>{trailBusy ? t("tracingIdea") : t("traceIdea")}</button></form>
           {trailResult && <div className={s.trailResult}><p>{trailResult.answer}</p>{trailResult.references.length > 0 && <><strong>{t("seenSources")}</strong><div>{trailResult.references.map(page => <button key={page} onClick={() => { changePage(page - 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{selected.kind === "kindle" ? t("highlight") : t("page")} {page}</button>)}</div></>}</div>}
-          <p className={s.trailBoundary}>{t("trailBoundary")}</p>
+          <p className={s.trailBoundary}>{t("trailBoundary")}{trailSampled ? ` ${t("trailSampled")}` : ""}</p>
         </div> : <div className={s.languagePanel}>
           <h3>{t("languageHeading")}</h3>
           <p>{t("languageTip")}</p>

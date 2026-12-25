@@ -119,6 +119,10 @@
 .recallHistory > div { margin-top: 14px; padding: 12px; border-radius: 10px; background: white; }
 .recallHistory small { color: var(--muted); }
 .recallHistory p { margin-top: 8px; }
+.sourceExcerpt { margin: 14px 0; padding: 12px 15px; border-left: 3px solid var(--clay); background: white; border-radius: 0 8px 8px 0; }
+.sourceExcerpt small { color: var(--clay); font-size: 11px; font-weight: 700; }
+.sourceExcerpt p { margin: 6px 0 0; font-size: 13px; }
+.recallResult > button, .recallHistory button { margin-top: 10px; }
 .returnBrief { margin: 0 0 20px; padding: 22px; border: 1px solid #dec6af; border-radius: 15px; background: #fffaf2; line-height: 1.55; }
 .returnBrief > small { color: var(--clay); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
 .returnBrief > p { margin: 12px 0 16px; font-size: 16px; }

@@ -19,13 +19,15 @@ The distinctive experience is continuity of the reader's thinking, not a list of
 - Import or photograph a page, read it, translate it, and discuss it in a chosen language.
 - Save a place and thought; create review cards and a return brief from supplied text.
 - Choose a small next-session goal. Practice recall before revealing the saved thought or requesting a return brief. Type or dictate thoughts and recall answers in the language you speak. Keep each response with the shelf across reloads and account merges, and show earlier returns for the same book.
+- Keep the saved passage with each new thought and recall response, and open its page or highlight from the return history.
+- Search reached passages with Sarvam EmbeddingGemma 2 before Idea Trail asks Sarvam 105B for a source-cited answer. Long texts are sampled across reached pages and labeled as such.
 
 ## Next product increments
 
 1. **Reading intention:** record whether readers return and continue after setting a small goal. Do not treat opening the app as reading time.
-2. **Thought trail:** link earlier saved thoughts and recall responses back to their original page or highlight.
-3. **Grounded comparison:** help a reader compare a new response with their earlier thought and the cited passage, without assigning an opaque AI score or pretending to know unread parts of the book.
-4. **Language bridge:** preserve the original line beside a translation and explain choices that matter to understanding, including code switching.
+2. **Grounded comparison:** help a reader compare a new response with their earlier thought and the cited passage, without assigning an opaque AI score or pretending to know unread parts of the book.
+3. **Language bridge:** preserve the original line beside a translation and explain choices that matter to understanding, including code switching.
+4. **Search scale:** index imported books incrementally so Idea Trail can cover every reached passage without sampling or re-embedding on each search.
 5. **Gentle re-entry:** offer reader-controlled reminders only after the core return flow works; keep email delivery separate from the reading model.
 
 ## What to validate

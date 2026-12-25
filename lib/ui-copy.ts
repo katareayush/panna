@@ -126,6 +126,7 @@ export const uiCopy = {
   tracingIdea: "Tracing…",
   seenSources: "Earlier places",
   trailBoundary: "Only includes pages or highlights up to your current place.",
+  trailSampled: "For long texts, this search samples passages across what you have reached.",
   page: "Page",
   of: "of",
   previous: "Previous",
