@@ -1,4 +1,4 @@
-export const uiCopyVersion = 18;
+export const uiCopyVersion = 19;
 
 export const uiCopy = {
   shelf: "My shelf",
