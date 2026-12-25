@@ -12,7 +12,7 @@ Live app: [panna.katareayush.com](https://panna.katareayush.com).
 - Discuss a passage through Sarvam 105B Conversations. Replies can follow Hindi, English, Hinglish, and other Indian languages.
 - Generate recall cards through Sarvam 105B and schedule reviews after a correct or missed answer.
 - Record short chat questions with Saaras v4 speech to text. Dictate turns spoken thoughts and recall answers into editable text, including code mixed speech. Hear companion replies with Bulbul v4 Flash.
-- Translate a selected line or a full page with Mayura.
+- Translate a selected line or a full page with Mayura. Full-page reading pairs each original paragraph with its translation; readers can choose native or Roman script for Indian-language output.
 - Choose a Panna language for the interface, discussion, and cards. Existing cards translate when the language changes.
 - Save a living bookmark with the current paragraph and a thought. Return to that place, review a related card, and see reading days from the last week.
 - Set a small goal for the next reading session. On return, recall what stayed with you before revealing your saved thought or requesting an AI recap; recall responses remain with your shelf.

@@ -21,12 +21,13 @@ The distinctive experience is continuity of the reader's thinking, not a list of
 - Choose a small next-session goal. Practice recall before revealing the saved thought or requesting a return brief. Type or dictate thoughts and recall answers in the language you speak. Keep each response with the shelf across reloads and account merges, and show earlier returns for the same book.
 - Keep the saved passage with each new thought and recall response, and open its page or highlight from the return history.
 - Search reached passages with Sarvam EmbeddingGemma 2 before Idea Trail asks Sarvam 105B for a source-cited answer. Long texts are sampled across reached pages and labeled as such.
+- Read original and translated paragraphs together, with native or Roman script for Mayura's Indian-language output. PDF and image imports already use Sarvam Document AI Parse to preserve page reading order.
 
 ## Next product increments
 
 1. **Reading intention:** record whether readers return and continue after setting a small goal. Do not treat opening the app as reading time.
 2. **Grounded comparison:** help a reader compare a new response with their earlier thought and the cited passage, without assigning an opaque AI score or pretending to know unread parts of the book.
-3. **Language bridge:** preserve the original line beside a translation and explain choices that matter to understanding, including code switching.
+3. **Language bridge:** let readers flag a translation choice that changes their understanding, including code switching, and keep that note beside the source line.
 4. **Search scale:** index imported books incrementally so Idea Trail can cover every reached passage without sampling or re-embedding on each search.
 5. **Gentle re-entry:** offer reader-controlled reminders only after the core return flow works; keep email delivery separate from the reading model.
 
