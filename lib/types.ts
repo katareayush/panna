@@ -32,3 +32,10 @@ export type ReadingBookmark = {
   thought: string;
   savedAt: number;
 };
+
+export type RecallAttempt = {
+  documentId: string;
+  bookmarkSavedAt: number;
+  answeredAt: number;
+  answer: string;
+};
