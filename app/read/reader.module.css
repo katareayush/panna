@@ -108,7 +108,7 @@
 .weekTrail span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #d4bda8; font-size: 10px; color: var(--muted); }
 .weekTrail .activeDay { background: var(--clay); border-color: var(--clay); color: white; }
 .goalPicker { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.goalPicker select { padding: 7px 9px; border: 1px solid #d4bda8; border-radius: 8px; background: #fffaf2; color: var(--ink); font-size: 12px; }
+.goalPicker select { appearance: none; min-height: 35px; padding: 7px 32px 7px 10px; border: 1px solid #d4bda8; border-radius: 8px; background-color: #fffaf2; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='%23766551' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 5 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; color: var(--ink); font-size: 12px; line-height: 1.2; }
 .thoughtReminder, .savedNotice { margin: 0 4px 20px; padding: 13px 18px; border-left: 3px solid var(--clay); color: #5c4435; background: #fffaf2; line-height: 1.5; }
 .recallPrompt, .recallResult { margin-bottom: 20px; padding: 22px; border: 1px solid #dec6af; border-radius: 15px; background: #fffaf2; }
 .recallPrompt > small, .recallResult > small { color: var(--clay); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
@@ -258,6 +258,7 @@
 @media (max-width: 900px) {
   .header { padding-block: 20px; gap: 8px; }
   .header .brand { font-size: 26px; }
+  .header .library, .header .savePlace { white-space: nowrap; }
   .brand svg { width: 31px; }
   .layout { grid-template-columns: minmax(0, 1fr); max-width: 680px; width: 86%; gap: 28px; margin: 24px auto 0; }
   .header .jump { display: flex; padding: 11px; }

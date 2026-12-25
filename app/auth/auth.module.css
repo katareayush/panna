@@ -16,5 +16,8 @@
 .error { color: #8b3523; background: #fae9e2; }
 .notice { color: #47653d; background: #edf5e9; }
 .switch { display: flex; flex-wrap: wrap; gap: 7px 17px; margin-top: 20px; }
-.switch button, .back { color: var(--clay); font-size: 12px; font-weight: 600; text-align: left; }
-.back { display: inline-block; margin-top: 30px; }
+.switch button { color: var(--clay); font-size: 12px; font-weight: 600; text-align: left; }
+.readerEntryWrap { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); }
+.readerEntry { display: block; width: 100%; min-height: 45px; border: 1px solid #d8c5af; border-radius: 10px; color: var(--ink); background: #fffaf3; font-size: 14px; font-weight: 650; text-align: center; }
+.readerEntry:hover { background: #f4e8d9; }
+.readerEntry:focus-visible { outline: 2px solid var(--clay); outline-offset: 3px; }

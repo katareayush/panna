@@ -6,7 +6,7 @@ import SarvamCredit from "./SarvamCredit";
 import Brand from "./Brand";
 import BookIntro from "./BookIntro";
 import LanguagePicker from "./LanguagePicker";
-import Link from "next/link";
+import ReaderEntryDialog from "./ReaderEntryDialog";
 import Sample from "./Sample";
 import s from "./page.module.css";
 import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../lib/ui-copy";
@@ -22,6 +22,7 @@ function Arrow() {
 export default function Home() {
   const [language, setLanguage] = useState("en-IN");
   const [copy, setCopy] = useState<Partial<Record<UiKey, string>>>({});
+  const [readerChoiceOpen, setReaderChoiceOpen] = useState(false);
   const t = (key: UiKey) => copy[key] || uiCopy[key];
 
   useEffect(() => {
@@ -58,7 +59,7 @@ export default function Home() {
         <a href="#faq">{t("homeFaq")}</a>
       </nav>
       <LanguagePicker value={language} onChange={chooseLanguage} label={t("languageLabel")} />
-      <Link className={s.open} href="/read">{t("homeOpen")} <Arrow /></Link>
+      <button type="button" className={s.open} onClick={() => setReaderChoiceOpen(true)}>{t("homeOpen")}</button>
     </header>
     <main>
       <section className={s.hero}>
@@ -67,7 +68,7 @@ export default function Home() {
           <h1>{t("homeReadDeeply")}<br/><em className={accent.className}>{t("homeRemember")}</em></h1>
           <p>{t("homeIntro")}</p>
           <div className={s.actions}>
-            <Link href="/read" className={s.primary}>{t("homeStart")} <Arrow /></Link>
+            <button type="button" className={s.primary} onClick={() => setReaderChoiceOpen(true)}>{t("homeStart")} <Arrow /></button>
             <a href="#how">{t("homeHow")} <span><Arrow /></span></a>
           </div>
           <div className={s.heroPoints}>
@@ -94,6 +95,7 @@ export default function Home() {
         </details>)}</div>
       </section>
     </main>
-    <footer className={s.footer}><Brand className={s.brand} /><Link href="/read">{t("homeStart")} <Arrow /></Link></footer>
+    <footer className={s.footer}><Brand className={s.brand} /><button type="button" className={s.footerStart} onClick={() => setReaderChoiceOpen(true)}>{t("homeStart")} <Arrow /></button></footer>
+    <ReaderEntryDialog open={readerChoiceOpen} onClose={() => setReaderChoiceOpen(false)} t={t} />
   </div>;
 }

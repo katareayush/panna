@@ -5,20 +5,21 @@
 }
 .page > *, .page main > * { max-width: 1220px; margin-inline: auto; }
 .page p { color: #684f3d; line-height: 1.6; }
-.header, .footer, .header nav, .page a, .actions, .languages {
+.header, .footer, .header nav, .page a, .page button.open, .page button.primary, .page button.footerStart, .actions, .languages {
   display: flex;
   align-items: center;
 }
 .header, .footer { justify-content: space-between; padding-block: 25px; }
 .header nav { gap: 38px; }
 .header, .footer { font-size: 14px; font-weight: 480; }
-.page a { gap: 10px; transition: color .2s, background .2s; }
+.page a, .page button { gap: 10px; transition: color .2s, background .2s; }
 .page a:hover { color: var(--clay); }
 .brand { font-size: 29px; letter-spacing: -.055em; font-weight: 650; line-height: 1; }
 .brand svg { color: var(--clay); }
 .open, .primary { border-radius: 12px; padding: 11px 19px; font-weight: 520; }
 .open { background: var(--ink); color: white; }
 .page .open:hover { background: var(--clay); color: white; }
+.page .footerStart:hover { color: var(--clay); }
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 49%) minmax(0, 47%);
@@ -143,8 +144,8 @@
 .demo figcaption { font-weight: 650; letter-spacing: -.02em; }
 .demo small { display: block; font-weight: 450; color: #684f3d; margin-top: 3px; }
 @media (prefers-reduced-motion: no-preference) {
-  .page a svg { transition: transform .2s ease; }
-  .primary:hover svg, .open:hover svg, .footer a:last-child:hover svg { transform: translateX(3px); }
+  .page a svg, .page button svg { transition: transform .2s ease; }
+  .primary:hover svg, .open:hover svg, .footerStart:hover svg { transform: translateX(3px); }
   .conversation [aria-live] { animation: settle .24s ease-out; }
   @supports (animation-timeline: view()) {
     .steps article, .sample, .faq {

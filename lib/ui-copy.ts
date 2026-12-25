@@ -1,4 +1,4 @@
-export const uiCopyVersion = 21;
+export const uiCopyVersion = 22;
 
 export const uiCopy = {
   shelf: "My shelf",
@@ -210,6 +210,9 @@ export const uiCopy = {
   homeSample: "Try a sample",
   homeFaq: "FAQ",
   homeOpen: "Open reader",
+  readerChoiceTitle: "Make yourself at home.",
+  readerChoiceTip: "Sign in to open your shelf on any device, or start reading right away without an account.",
+  readerChoiceGuest: "Continue without signing in",
   homeHeroEyebrow: "A home for your reading habit",
   homeReadDeeply: "Read more books.",
   homeRemember: "One day at a time.",

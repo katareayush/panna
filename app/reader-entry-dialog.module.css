@@ -1,0 +1,39 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  width: min(420px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 32px;
+  border: 1px solid #dfcfb9;
+  border-radius: 22px;
+  background: #fffcf6;
+  color: var(--ink);
+  box-shadow: 0 28px 80px #35251a35;
+}
+.dialog::backdrop { background: #271c16a8; }
+.close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #765c4b;
+  font-size: 25px;
+  line-height: 1;
+}
+.close:hover { background: #f3e7d9; }
+.eyebrow { color: var(--clay); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.dialog h2 { margin: 14px 0 8px; font-family: var(--font-panna-serif), Georgia, serif; font-size: 35px; font-weight: 500; line-height: 1.1; }
+.dialog p { margin: 0; color: #765e4d; font-size: 14px; line-height: 1.55; }
+.choices { display: grid; gap: 10px; margin-top: 27px; }
+.choices > * { display: flex; align-items: center; justify-content: center; min-height: 49px; padding: 11px 16px; border-radius: 11px; font-size: 14px; font-weight: 650; text-align: center; }
+.signIn { background: var(--clay); color: white; }
+.signIn:hover { background: #863522; color: white; }
+.guest { border: 1px solid #d8c5af; color: var(--ink); }
+.guest:hover { background: #f5eadd; color: var(--ink); }
+.dialog :focus-visible { outline: 2px solid var(--clay); outline-offset: 3px; }
+@media (max-width: 440px) { .dialog { padding: 28px 22px; } .dialog h2 { font-size: 31px; } }

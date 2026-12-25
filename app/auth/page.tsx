@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
 import Brand from "../Brand";
 import LanguagePicker from "../LanguagePicker";
+import ReaderEntryDialog from "../ReaderEntryDialog";
 import { authClient } from "../../lib/auth/client";
 import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/ui-copy";
 import s from "./auth.module.css";
@@ -21,6 +21,7 @@ export default function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [readerChoiceOpen, setReaderChoiceOpen] = useState(false);
   const t = (key: UiKey) => copy[key] || uiCopy[key];
   const authError = (code?: string) => code === "INVALID_EMAIL_OR_PASSWORD" ? t("authInvalidCredentials") : t("authFailed");
 
@@ -96,7 +97,7 @@ export default function AccountPage() {
       <p>{t(mode === "signUp" ? "authSignUpTip" : mode === "signIn" ? "authSignInTip" : mode === "verify" ? "authVerifyTip" : "authRecoverTip")}</p>
       <form onSubmit={event => void submit(event)}>
         {mode === "signUp" && <label>{t("authName")}<input value={name} onChange={event => setName(event.target.value)} autoComplete="name" required maxLength={80} /></label>}
-        <label>{t("authEmail")}<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
+        <label>{t("authEmail")}<input id="auth-email" type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
         {(mode === "reset" || mode === "verify") && <label>{t("authCode")}<input value={code} onChange={event => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" required /></label>}
         {mode !== "recover" && mode !== "verify" && <label>{mode === "reset" ? t("authNewPassword") : t("authPassword")}<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "signIn" ? "current-password" : "new-password"} minLength={8} required /></label>}
         {error && <p className={s.error} role="alert">{error}</p>}
@@ -109,7 +110,10 @@ export default function AccountPage() {
         {mode === "verify" && <button disabled={busy || !email} onClick={() => void resendVerification()}>{t("authResendCode")}</button>}
         {mode === "signIn" && <button onClick={() => switchMode("recover")}>{t("authForgot")}</button>}
       </nav>
-      <Link className={s.back} href="/read">← {t("homeOpen")}</Link>
+      <div className={s.readerEntryWrap}>
+        <button type="button" className={s.readerEntry} onClick={() => setReaderChoiceOpen(true)}>{t("homeOpen")}</button>
+      </div>
     </section>
+    <ReaderEntryDialog open={readerChoiceOpen} onClose={() => setReaderChoiceOpen(false)} onSignIn={() => { switchMode("signIn"); document.getElementById("auth-email")?.focus(); }} t={t} />
   </main>;
 }
