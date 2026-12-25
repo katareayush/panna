@@ -102,7 +102,23 @@
 .weekTrail { display: flex; gap: 6px; margin-top: 8px; }
 .weekTrail span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #d4bda8; font-size: 10px; color: var(--muted); }
 .weekTrail .activeDay { background: var(--clay); border-color: var(--clay); color: white; }
+.goalPicker { display: flex; align-items: center; gap: 9px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+.goalPicker select { padding: 7px 9px; border: 1px solid #d4bda8; border-radius: 8px; background: #fffaf2; color: var(--ink); font-size: 12px; }
 .thoughtReminder, .savedNotice { margin: 0 4px 20px; padding: 13px 18px; border-left: 3px solid var(--clay); color: #5c4435; background: #fffaf2; line-height: 1.5; }
+.recallPrompt, .recallResult { margin-bottom: 20px; padding: 22px; border: 1px solid #dec6af; border-radius: 15px; background: #fffaf2; }
+.recallPrompt > small, .recallResult > small { color: var(--clay); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.recallPrompt h2 { margin: 10px 0 6px; font-size: 23px; font-weight: 520; }
+.recallPrompt p { color: var(--muted); line-height: 1.5; }
+.recallPrompt textarea { display: block; width: 100%; margin: 16px 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: white; resize: vertical; line-height: 1.5; }
+.recallPrompt > div { display: flex; justify-content: flex-end; gap: 8px; }
+.recallResult > div { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.recallResult strong { color: var(--clay); font-size: 12px; }
+.recallResult p { margin-top: 7px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.recallHistory { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.recallHistory summary { cursor: pointer; color: var(--clay); font-size: 12px; font-weight: 600; }
+.recallHistory > div { margin-top: 14px; padding: 12px; border-radius: 10px; background: white; }
+.recallHistory small { color: var(--muted); }
+.recallHistory p { margin-top: 8px; }
 .returnBrief { margin: 0 0 20px; padding: 22px; border: 1px solid #dec6af; border-radius: 15px; background: #fffaf2; line-height: 1.55; }
 .returnBrief > small { color: var(--clay); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
 .returnBrief > p { margin: 12px 0 16px; font-size: 16px; }

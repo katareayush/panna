@@ -11,10 +11,11 @@ Live app: [panna.katareayush.com](https://panna.katareayush.com).
 - Add a passage by pasting text or importing a PDF, PNG, or JPG. Sarvam Vision extracts page-level text; the reader keeps the original file and offers a page-aware PDF view.
 - Discuss a passage through Sarvam 105B Conversations. Replies can follow Hindi, English, Hinglish, and other Indian languages.
 - Generate recall cards through Sarvam 105B and schedule reviews after a correct or missed answer.
-- Record short questions or reading thoughts with Saaras v4 speech to text; hear companion replies with Bulbul v4 Flash.
+- Record short chat questions with Saaras v4 speech to text. Dictate turns spoken thoughts and recall answers into editable text, including code mixed speech. Hear companion replies with Bulbul v4 Flash.
 - Translate a selected line or a full page with Mayura.
 - Choose a Panna language for the interface, discussion, and cards. Existing cards translate when the language changes.
 - Save a living bookmark with the current paragraph and a thought. Return to that place, review a related card, and see reading days from the last week.
+- Set a small goal for the next reading session. On return, recall what stayed with you before revealing your saved thought or requesting an AI recap; recall responses remain with your shelf.
 - Import Kindle highlights and notes from a user-provided `My Clippings.txt` file. Panna groups them by book and keeps their Kindle locations. It does not access purchased Kindle books or sync the live Kindle reading position.
 - Photograph a paper-book page with a phone camera and read it through Sarvam Vision. Add further pages to the same book.
 - Generate a short, spoiler-safe return brief from the saved page and thought using Sarvam 105B; Mayura renders it in the chosen language.
@@ -45,3 +46,5 @@ The production Docker image and deployment steps are in [docs/deployment.md](doc
 ## Product direction
 
 Panna helps multilingual readers continue books and remember what mattered to them. The core loop is: open a book or page, read in a comfortable language, save a place and a thought, then return to continue and recall. Payments and paywalls are outside the current product scope.
+
+The longer term plan and validation questions are in [docs/product-direction.md](docs/product-direction.md).

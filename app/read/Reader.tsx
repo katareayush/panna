@@ -13,11 +13,11 @@ import { deleteOriginal, loadOriginal, saveOriginal } from "../../lib/local-file
 import { parseKindleClippings } from "../../lib/kindle";
 import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/ui-copy";
 import { authClient } from "../../lib/auth/client";
-import type { ChatMessage, ReadingBookmark, ReadingDocument, ReviewCard } from "../../lib/types";
+import type { ChatMessage, ReadingBookmark, ReadingDocument, RecallAttempt, ReviewCard } from "../../lib/types";
 
 const storageKey = "panna:reader:v1";
 const day = 24 * 60 * 60 * 1000;
-type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; pageByDoc?: Record<string, number>; uiLanguage?: string };
+type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; pageByDoc?: Record<string, number>; readingGoals?: Record<string, number>; recallAttempts?: RecallAttempt[]; uiLanguage?: string };
 const localDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const languages = [
   ["indic", "Auto detect"], ["hi-IN", "Hindi"], ["en-IN", "English"], ["ta-IN", "Tamil"],
@@ -65,11 +65,15 @@ export default function Reader() {
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [bookmarks, setBookmarks] = useState<Record<string, ReadingBookmark>>({});
   const [readingDays, setReadingDays] = useState<string[]>([]);
+  const [readingGoals, setReadingGoals] = useState<Record<string, number>>({});
+  const [recallAttempts, setRecallAttempts] = useState<RecallAttempt[]>([]);
+  const [recallOpen, setRecallOpen] = useState(false);
+  const [recallAnswer, setRecallAnswer] = useState("");
   const [showStop, setShowStop] = useState(false);
   const [thought, setThought] = useState("");
   const [kindleLocation, setKindleLocation] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
-  const [recordingTarget, setRecordingTarget] = useState<"prompt" | "thought" | null>(null);
+  const [recordingTarget, setRecordingTarget] = useState<"prompt" | "thought" | "recall" | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
   const [selectedText, setSelectedText] = useState("");
@@ -134,6 +138,8 @@ export default function Reader() {
   const selectedCards = cards.filter(card => card.documentId === selected?.id);
   const dueCards = selectedCards.filter(card => card.dueAt <= Date.now());
   const bookmark = bookmarks[selected.id];
+  const recallsForBook = recallAttempts.filter(attempt => attempt.documentId === selected.id);
+  const latestRecall = bookmark && recallsForBook.filter(attempt => attempt.bookmarkSavedAt === bookmark.savedAt).slice(-1)[0];
   const currentPage = Math.min(pageByDoc[selected.id] ?? bookmark?.page ?? 0, (selected.pageCount || selected.pages?.length || 1) - 1);
   const pageCount = selected.pageCount || selected.pages?.length || 1;
   const pageText = selected.pages ? selected.pages[currentPage] || "" : selected.text;
@@ -179,6 +185,8 @@ export default function Reader() {
       if (Array.isArray(stored.completedIds)) setCompletedIds(stored.completedIds);
       if (stored.bookmarks && typeof stored.bookmarks === "object") setBookmarks(stored.bookmarks);
       if (Array.isArray(stored.readingDays)) setReadingDays(stored.readingDays);
+      if (stored.readingGoals && typeof stored.readingGoals === "object") setReadingGoals(stored.readingGoals);
+      if (Array.isArray(stored.recallAttempts)) setRecallAttempts(stored.recallAttempts.filter((attempt): attempt is RecallAttempt => Boolean(attempt && typeof attempt.documentId === "string" && typeof attempt.bookmarkSavedAt === "number" && typeof attempt.answeredAt === "number" && typeof attempt.answer === "string")));
       if (stored.pageByDoc && typeof stored.pageByDoc === "object") setPageByDoc(stored.pageByDoc);
       const preferred = localStorage.getItem("panna:language") || stored.uiLanguage;
       if (preferred && productLanguages.some(item => item[0] === preferred)) setUiLanguage(preferred);
@@ -190,7 +198,7 @@ export default function Reader() {
 
   useEffect(() => {
     if (!ready) return;
-    const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, pageByDoc, uiLanguage };
+    const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, pageByDoc, readingGoals, recallAttempts, uiLanguage };
     const serialized = JSON.stringify(snapshot);
     try { localStorage.setItem(storageKey, serialized); localStorage.setItem("panna:language", uiLanguage); }
     catch { setError("This browser could not save your reading. Try a smaller passage."); }
@@ -207,7 +215,7 @@ export default function Reader() {
       }).catch(() => { setSyncStatus("error"); });
     }, 600);
     return () => clearTimeout(timer);
-  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, pageByDoc, uiLanguage]);
+  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, pageByDoc, readingGoals, recallAttempts, uiLanguage]);
 
   useEffect(() => {
     if (uiLanguage === "en-IN") { setLocalizedCopy({}); return; }
@@ -323,7 +331,9 @@ export default function Reader() {
       setCards(previous => previous.filter(card => card.documentId !== id));
       setMessagesByDoc(previous => { const next = { ...previous }; delete next[id]; return next; });
       setBookmarks(previous => { const next = { ...previous }; delete next[id]; return next; });
+      setRecallAttempts(previous => previous.filter(attempt => attempt.documentId !== id));
       setPageByDoc(previous => { const next = { ...previous }; delete next[id]; return next; });
+      setReadingGoals(previous => { const next = { ...previous }; delete next[id]; return next; });
       setCompletedIds(previous => previous.filter(item => item !== id));
       if (selectedId === id) setSelectedId(samples[0].id);
       setRemovingId(null);
@@ -363,6 +373,7 @@ export default function Reader() {
     setError("");
     setSavedNotice("");
     setReturnBrief(null);
+    setRecallOpen(false); setRecallAnswer("");
     setTrailResult(null); setTrailQuery("");
     setPanel("discuss");
     window.scrollTo(0, 0);
@@ -371,6 +382,15 @@ export default function Reader() {
   function continueReading() {
     if (bookmark?.page !== undefined) setPageByDoc(previous => ({ ...previous, [selected.id]: bookmark.page! }));
     requestAnimationFrame(() => document.getElementById(showOriginal ? "reading-source" : `reading-paragraph-${bookmark?.paragraph ?? 0}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+
+  function saveRecall(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const answer = recallAnswer.trim().slice(0, 500);
+    if (!bookmark || !answer) return;
+    setRecallAttempts(previous => [...previous.filter(attempt => attempt.documentId !== selected.id || attempt.bookmarkSavedAt !== bookmark.savedAt), { documentId: selected.id, bookmarkSavedAt: bookmark.savedAt, answeredAt: Date.now(), answer, savedThought: bookmark.thought }].slice(-120));
+    setRecallOpen(false);
+    setRecallAnswer("");
   }
 
   async function prepareReturn() {
@@ -422,7 +442,7 @@ export default function Reader() {
     return visible < 0 ? Math.max(0, elements.length - 1) : visible;
   }
 
-  async function recordVoice(target: "prompt" | "thought") {
+  async function recordVoice(target: "prompt" | "thought" | "recall") {
     if (recorder.current?.state === "recording") {
       recorder.current.stop();
       return;
@@ -447,11 +467,14 @@ export default function Reader() {
           const type = active.mimeType.split(";")[0] || "audio/webm";
           const form = new FormData();
           form.set("audio", new File(chunks, `voice.${type === "audio/mp4" ? "m4a" : type.split("/")[1]}`, { type }));
-          const response = await fetch("/api/transcribe", { method: "POST", body: form });
-          const result = await response.json() as { transcript?: string; error?: string };
-          if (!response.ok || !result.transcript) throw new Error(result.error || "Could not understand the recording.");
-          if (target === "thought") setThought(result.transcript.slice(0, 500));
-          else setPrompt(result.transcript.slice(0, 1000));
+          if (target !== "prompt") form.set("title", selected.title);
+          const response = await fetch(target === "prompt" ? "/api/transcribe" : "/api/dictate", { method: "POST", body: form });
+          const result = await response.json() as { transcript?: string; text?: string; error?: string };
+          const words = target === "prompt" ? result.transcript : result.text;
+          if (!response.ok || !words) throw new Error(result.error || "Could not understand the recording.");
+          if (target === "thought") setThought(words.slice(0, 500));
+          else if (target === "recall") setRecallAnswer(words.slice(0, 500));
+          else setPrompt(words.slice(0, 1000));
         } catch (error) { setError(error instanceof Error ? error.message : "Could not understand the recording."); }
         finally { setVoiceBusy(false); }
       };
@@ -519,6 +542,7 @@ export default function Reader() {
     const note = thought.trim().slice(0, 500);
     const nearbyPassage = paragraphs.slice(Math.max(0, paragraph - 1), paragraph + 2).join("\n\n");
     setBookmarks(previous => ({ ...previous, [documentId]: { page: currentPage, externalLocation: selected.kind === "kindle" ? kindleLocation.trim().slice(0, 40) || pageLocation : undefined, paragraph, thought: note, savedAt: Date.now() } }));
+    setRecallOpen(false); setReturnBrief(null);
     setReadingDays(previous => [...new Set([...previous, localDay(new Date())])].slice(-60));
     setShowStop(false);
     setThought(""); setKindleLocation("");
@@ -713,11 +737,31 @@ export default function Reader() {
         <section className={s.bookmarkBar} aria-label="Reading habit">
           <div><small>{t("readingRitual")}</small><strong>{daysThisWeek} {t("daysInWeek")}</strong><span>{bookmark ? `${t("lastSaved")} ${new Date(bookmark.savedAt).toLocaleDateString()} · ${bookmark.externalLocation || (bookmark.page !== undefined && selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${bookmark.page + 1}` : `¶ ${bookmark.paragraph + 1}`)}` : t("readThenSave")}</span>
             {ready && <div className={s.weekTrail} aria-label="Saved reading days in the last seven days">{lastSevenDays.map(item => <span key={item.key} className={readingDays.includes(item.key) ? s.activeDay : undefined} title={item.key}>{item.label.slice(0, 1)}</span>)}</div>}
+            <label className={s.goalPicker}>{t("nextSession")}<select value={readingGoals[selected.id] || 5} onChange={event => setReadingGoals(previous => ({ ...previous, [selected.id]: Number(event.target.value) }))} aria-label={t("nextSession")}>{[5, 10, 20].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label>
           </div>
-          <div className={s.returnActions}>{bookmark && <button className={s.primary} onClick={continueReading}>{t("continueReading")} →</button>}<button className={s.secondary} disabled={returnBusy} onClick={prepareReturn}>{returnBusy ? t("preparingReturn") : t("returnBrief")}</button>{dueCards.length > 0 && <button className={s.secondary} onClick={() => { setPanel("review"); document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{t("reviewIdeas")} ({dueCards.length})</button>}</div>
+          <div className={s.returnActions}>
+            {bookmark && !latestRecall && <button className={s.primary} onClick={() => { setRecallOpen(true); setReturnBrief(null); setError(""); }}>{t("recallFirst")} →</button>}
+            <button className={bookmark && !latestRecall ? s.secondary : s.primary} onClick={continueReading}>{bookmark ? t("continueReading") : t("startReading")} →</button>
+            {bookmark && latestRecall && <button className={s.secondary} disabled={returnBusy} onClick={prepareReturn}>{returnBusy ? t("preparingReturn") : t("returnBrief")}</button>}
+            {dueCards.length > 0 && <button className={s.secondary} onClick={() => { setPanel("review"); document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{t("reviewIdeas")} ({dueCards.length})</button>}
+          </div>
         </section>
+        {recallOpen && bookmark && !latestRecall && <form className={s.recallPrompt} onSubmit={saveRecall}>
+          <small>{t("recallEyebrow")}</small>
+          <h2>{t("recallPrompt")}</h2>
+          <p>{t("recallHint")}</p>
+          <textarea value={recallAnswer} onChange={event => setRecallAnswer(event.target.value)} rows={3} maxLength={500} aria-label={t("recallPrompt")} placeholder={t("recallPlaceholder")} />
+          <button type="button" className={s.voiceThought} disabled={voiceBusy} onClick={() => recordVoice("recall")}>{recordingTarget === "recall" ? t("stopRecording") : voiceBusy ? t("transcribing") : t("speakRecall")}</button>
+          {error && <p role="alert">{error}</p>}
+          <div><button type="button" className={s.secondary} onClick={() => setRecallOpen(false)}>{t("close")}</button><button className={s.primary} disabled={voiceBusy || !recallAnswer.trim()}>{t("saveRecall")}</button></div>
+        </form>}
+        {latestRecall && <section className={s.recallResult} aria-label={t("recallResult")}>
+          <small>{t("recallResult")} · {recallsForBook.length} {t("returnsPracticed")}</small>
+          <div><strong>{t("youRemembered")}</strong><p>{latestRecall.answer}</p></div>
+          {bookmark?.thought && <div><strong>{t("youSaved")}</strong><p>{bookmark.thought}</p></div>}
+          {recallsForBook.length > 1 && <details className={s.recallHistory}><summary>{t("earlierReturns")} ({recallsForBook.length - 1})</summary>{recallsForBook.filter(attempt => attempt !== latestRecall).slice(-5).reverse().map(attempt => <div key={`${attempt.bookmarkSavedAt}:${attempt.answeredAt}`}><small>{new Date(attempt.answeredAt).toLocaleDateString()}</small><p><strong>{t("youRemembered")}</strong> {attempt.answer}</p>{attempt.savedThought && <p><strong>{t("youSaved")}</strong> {attempt.savedThought}</p>}</div>)}</details>}
+        </section>}
         {returnBrief && <section className={s.returnBrief} aria-label={t("returnBrief")}><small>SARVAM 105B · {t("returnBrief")}</small><p>{returnBrief.recap}</p><div><strong>{t("returnQuestion")}</strong><span>{returnBrief.returnQuestion}</span></div><div><strong>{t("nextSmallStep")}</strong><span>{returnBrief.nextStep}</span></div><footer><span>{t("returnSource")}</span><button className={s.primary} onClick={continueReading}>{t("continueReading")} →</button></footer></section>}
-        {bookmark?.thought && <p className={s.thoughtReminder}>{t("lastThought")} “{bookmark.thought}”</p>}
         {savedNotice && <p className={s.savedNotice} role="status">{savedNotice}</p>}
         {selected.pages && <div className={s.pageControls}>
           <div><strong>{selected.kind === "kindle" ? t("highlight") : t("page")} {currentPage + 1} {t("of")} {pageCount}</strong><span>{pageLocation || (selected.kind === "kindle" ? t("kindleHighlights") : `Sarvam Vision · ${selected.pages.filter(Boolean).length}`)}</span></div>
@@ -763,7 +807,7 @@ export default function Reader() {
           <h2><Icon name="spark" />{t("companion")}</h2>
           <SarvamCredit className={s.credit} />
           <div className={s.sarvamFeatures} aria-label={t("sarvamTools")}>
-            <span>{t("sarvamVision")}</span><span>{t("sarvamSaaras")}</span><span>{t("sarvamMayura")}</span><span>{t("sarvamCoach")}</span><span>{t("sarvamBulbul")}</span>
+            <span>{t("sarvamVision")}</span><span>{t("sarvamSaaras")}</span><span>{t("sarvamDictate")}</span><span>{t("sarvamMayura")}</span><span>{t("sarvamCoach")}</span><span>{t("sarvamBulbul")}</span>
           </div>
         </div>
         <div className={s.tabs}>
