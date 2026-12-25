@@ -2,6 +2,8 @@
 
 A multilingual reading companion for India, built with Next.js, TypeScript, and Sarvam AI. Bring a story, PDF, paper page, or Kindle highlights; read and discuss it in your language, save your place, and return to the ideas you want to remember. Sarvam powers page extraction, translation, speech, conversation, and recall cards.
 
+Live app: [panna.katareayush.com](https://panna.katareayush.com).
+
 ## Current build
 
 - Illustrated landing page with a multilingual sample conversation.
@@ -17,7 +19,11 @@ A multilingual reading companion for India, built with Next.js, TypeScript, and 
 - Photograph a paper-book page with a phone camera and read it through Sarvam Vision. Add further pages to the same book.
 - Generate a short, spoiler-safe return brief from the saved page and thought using Sarvam 105B; Mayura renders it in the chosen language.
 - Trace an idea through already-seen pages or highlights, with links back to the relevant places.
-- Reading progress, bookmarks, imported text, conversations, and cards are saved in this browser's local storage. Original PDFs and images are stored in this browser's IndexedDB.
+- Reading progress, bookmarks, imported text, conversations, and cards are saved in Neon Postgres. Original PDFs and images are stored in private Neon Object Storage. The browser keeps local copies when possible.
+- Readers can begin without an account, then create one to keep their shelf and open it on another device. Neon Auth handles email sign-in and recovery codes.
+- When a returning account has a separate guest shelf, the reader can merge its books, bookmarks, progress, cards, conversations, and original files into the account shelf.
+- Remove imported books and their original files from the shelf. PDF pages render in the reader with page navigation and zoom.
+- Interface translations are cached in Postgres so each language version is generated once and reused across readers.
 
 Voice notes use short recordings rather than a live Voice Agent call. The app transcribes each recording through Sarvam and plays generated replies on demand.
 
@@ -26,13 +32,16 @@ Voice notes use short recordings rather than a live Voice Agent call. The app tr
 Requires Node.js 24 or later.
 
 1. Run `npm install`.
-2. Copy `.env.example` to `.env` and set `SARVAM_API_KEY` and a random `PANNA_JOB_SECRET`.
-3. Run `npm run dev -- --port 3001`, then open `http://localhost:3001`.
+2. Run `neon init -y --org-id org-misty-morning-00334655 --project-id quiet-firefly-43611465 --branch production --services postgres,object-storage`, then `neon deploy` to pull the Neon environment into `.env` (or `.env.local` if no `.env` exists). Set `SARVAM_API_KEY`, a random `PANNA_JOB_SECRET`, `PANNA_READER_SECRET`, and `NEON_AUTH_COOKIE_SECRET`; both secrets must be at least 32 characters.
+3. Run `npm run db:migrate` to create the reader and account tables. If your Neon variables are in `.env.local`, copy or load them into `.env` for this script.
+4. Run `npm run dev -- --port 3001`, then open `http://localhost:3001`.
 
 Run `npm run sarvam:check` for one Sarvam API call, `npm run typecheck` for strict TypeScript checks, `npm test` for local checks, and `npm run build` for the production build.
 
-Uploaded files are sent to Sarvam Vision for parsing. This local preview has no sign-in or shared library. A database, authentication, and private object storage are needed for cross-device reading and durable accounts.
+Uploaded files are sent to Sarvam Vision for parsing. A signed, HTTP-only browser cookie identifies a guest shelf. Existing browser-saved reading state migrates to Neon when that browser first loads its shelf. Creating an account links that guest shelf to the Neon Auth user, including access to its private original files. Signing in elsewhere restores the same shelf. Guest shelves without an account still cannot be recovered after their browser cookie is cleared.
+
+The production Docker image and deployment steps are in [docs/deployment.md](docs/deployment.md). A public launch still needs the deployed origin in Neon Auth trusted domains, a custom email provider, and a live inbox test of password recovery. Localhost is enabled for development on this branch.
 
 ## Product direction
 
-Panna helps multilingual readers continue books and remember what mattered to them. The core loop is: open a book or page, read in a comfortable language, save a place and a thought, then return to continue and recall. The next infrastructure step is an account-backed library with synced progress and private file storage. Payments and paywalls are outside the current product scope.
+Panna helps multilingual readers continue books and remember what mattered to them. The core loop is: open a book or page, read in a comfortable language, save a place and a thought, then return to continue and recall. Payments and paywalls are outside the current product scope.

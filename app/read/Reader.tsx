@@ -6,15 +6,18 @@ import SarvamCredit from "../SarvamCredit";
 import { accent } from "../fonts";
 import Brand from "../Brand";
 import LanguagePicker from "../LanguagePicker";
+import PdfPage from "./PdfPage";
 import s from "./reader.module.css";
 import { samples } from "../../lib/samples";
-import { loadOriginal, saveOriginal } from "../../lib/local-files";
+import { deleteOriginal, loadOriginal, saveOriginal } from "../../lib/local-files";
 import { parseKindleClippings } from "../../lib/kindle";
-import { productLanguages, uiCopy, type UiKey } from "../../lib/ui-copy";
+import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/ui-copy";
+import { authClient } from "../../lib/auth/client";
 import type { ChatMessage, ReadingBookmark, ReadingDocument, ReviewCard } from "../../lib/types";
 
 const storageKey = "panna:reader:v1";
 const day = 24 * 60 * 60 * 1000;
+type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; pageByDoc?: Record<string, number>; uiLanguage?: string };
 const localDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const languages = [
   ["indic", "Auto detect"], ["hi-IN", "Hindi"], ["en-IN", "English"], ["ta-IN", "Tamil"],
@@ -84,6 +87,13 @@ export default function Reader() {
   const [readTranslated, setReadTranslated] = useState(false);
   const [translatingPage, setTranslatingPage] = useState(false);
   const [ready, setReady] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
+  const [account, setAccount] = useState<{ name: string; email: string } | null>(null);
+  const [guestShelf, setGuestShelf] = useState<{ books: number; cards: number; savedPlaces: number; progress: number; conversations: number } | null>(null);
+  const [mergeBusy, setMergeBusy] = useState(false);
+  const [mergeError, setMergeError] = useState("");
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
   const [panel, setPanel] = useState("discuss");
   const [showAdd, setShowAdd] = useState(false);
   const [addTab, setAddTab] = useState("paste");
@@ -113,6 +123,9 @@ export default function Reader() {
   const playingAudio = useRef<HTMLAudioElement | null>(null);
   const playingAudioUrl = useRef<string | null>(null);
   const thread = useRef<HTMLDivElement>(null);
+  const cloudReady = useRef(false);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const saveVersion = useRef(0);
   const [scale, setScale] = useState(0);
 
   const library = useMemo(() => [...samples, ...custom], [custom]);
@@ -125,6 +138,7 @@ export default function Reader() {
   const pageCount = selected.pageCount || selected.pages?.length || 1;
   const pageText = selected.pages ? selected.pages[currentPage] || "" : selected.text;
   const pageLocation = selected.locations?.[currentPage];
+  const originalFileId = selected.kind === "paper" ? `${selected.id}:page:${currentPage}` : selected.id;
   const translatedPageKey = `${selected.id}:${currentPage}:${uiLanguage}`;
   const displayText = readTranslated ? translatedPages[translatedPageKey] || pageText : pageText;
   const currentPassage = pageText.trim().length >= 80 ? pageText.slice(0, 16000) : pageText.trim() ? (selected.pages || [selected.text]).slice(Math.max(0, currentPage - 1), currentPage + 2).join("\n\n").slice(0, 16000) : "";
@@ -142,8 +156,22 @@ export default function Reader() {
   const languageName = new Intl.DisplayNames(["en"], { type: "language" }).of(uiLanguage.split("-")[0]) || "English";
 
   useEffect(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    let cancelled = false;
+    async function hydrate() {
+      let stored: StoredShelf = {};
+      try { stored = JSON.parse(localStorage.getItem(storageKey) || "{}"); } catch { /* Start with samples. */ }
+      try {
+        const response = await fetch("/api/library", { cache: "no-store" });
+        if (!response.ok) throw new Error("Library unavailable");
+        const remote = await response.json() as { state?: StoredShelf | null; account?: { name: string; email: string } | null; allowLocalMigration?: boolean; guestShelf?: { books: number; cards: number; savedPlaces: number; progress: number; conversations: number } | null };
+        if (remote.account) setAccount(remote.account);
+        if (remote.guestShelf) setGuestShelf(remote.guestShelf);
+        if (remote.state && Array.isArray(remote.state.custom)) stored = remote.state;
+        else if (remote.account && !remote.allowLocalMigration) stored = {};
+        cloudReady.current = true;
+        setSyncStatus("saved");
+      } catch { setSyncStatus("error"); }
+      if (cancelled) return;
       if (Array.isArray(stored.custom)) setCustom(stored.custom);
       if (typeof stored.selectedId === "string") setSelectedId(stored.selectedId);
       if (Array.isArray(stored.cards)) setCards(stored.cards);
@@ -153,21 +181,38 @@ export default function Reader() {
       if (Array.isArray(stored.readingDays)) setReadingDays(stored.readingDays);
       if (stored.pageByDoc && typeof stored.pageByDoc === "object") setPageByDoc(stored.pageByDoc);
       const preferred = localStorage.getItem("panna:language") || stored.uiLanguage;
-      if (productLanguages.some(item => item[0] === preferred)) setUiLanguage(preferred);
-    } catch { /* Start with the sample shelf if storage is unavailable. */ }
-    setReady(true);
+      if (preferred && productLanguages.some(item => item[0] === preferred)) setUiLanguage(preferred);
+      setReady(true);
+    }
+    void hydrate();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
     if (!ready) return;
-    try { localStorage.setItem(storageKey, JSON.stringify({ custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, pageByDoc, uiLanguage })); localStorage.setItem("panna:language", uiLanguage); }
+    const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, pageByDoc, uiLanguage };
+    const serialized = JSON.stringify(snapshot);
+    try { localStorage.setItem(storageKey, serialized); localStorage.setItem("panna:language", uiLanguage); }
     catch { setError("This browser could not save your reading. Try a smaller passage."); }
+    if (!cloudReady.current) return;
+    const version = ++saveVersion.current;
+    setSyncStatus("saving");
+    const timer = setTimeout(() => {
+      if (version !== saveVersion.current) return;
+      saveQueue.current = saveQueue.current.catch(() => {}).then(async () => {
+        if (version !== saveVersion.current) return;
+        const response = await fetch("/api/library", { method: "PUT", headers: { "Content-Type": "application/json" }, body: serialized });
+        if (!response.ok) throw new Error("Library save failed");
+        if (version === saveVersion.current) setSyncStatus("saved");
+      }).catch(() => { setSyncStatus("error"); });
+    }, 600);
+    return () => clearTimeout(timer);
   }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, pageByDoc, uiLanguage]);
 
   useEffect(() => {
     if (uiLanguage === "en-IN") { setLocalizedCopy({}); return; }
     setLocalizedCopy({});
-    const cacheKey = `panna:ui:${uiLanguage}:v7`;
+    const cacheKey = `panna:ui:${uiLanguage}:v${uiCopyVersion}`;
     try {
       const cached = localStorage.getItem(cacheKey);
       if (cached) { setLocalizedCopy(JSON.parse(cached)); return; }
@@ -209,13 +254,82 @@ export default function Reader() {
       setOriginalUrl(null);
       setOriginalStatus("loading");
       setShowOriginal(true);
-      loadOriginal(selected.kind === "paper" ? `${selected.id}:page:${currentPage}` : selected.id).then(blob => {
+      (async () => {
+        try {
+          const response = await fetch(`/api/original?id=${encodeURIComponent(originalFileId)}`, { cache: "no-store" });
+          if (response.ok) return await response.blob();
+        } catch { /* An older local original may still be available. */ }
+        const local = await loadOriginal(originalFileId);
+        if (local) void uploadOriginal(originalFileId, new File([local], `${originalFileId}.${local.type === "application/pdf" ? "pdf" : local.type === "image/png" ? "png" : "jpg"}`, { type: local.type })).catch(() => {});
+        return local;
+      })().then(blob => {
         if (!cancelled && blob) { url = URL.createObjectURL(blob); setOriginalUrl(url); setOriginalStatus("ready"); }
         else if (!cancelled) { setOriginalUrl(null); setOriginalStatus("missing"); setShowOriginal(false); }
       }).catch(() => { if (!cancelled) { setOriginalUrl(null); setOriginalStatus("missing"); setShowOriginal(false); } });
     }
     return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
-  }, [selected.id, selected.originalType, selected.kind, currentPage]);
+  }, [originalFileId, selected.originalType]);
+
+  async function uploadOriginal(id: string, original: File) {
+    const form = new FormData(); form.set("id", id); form.set("file", original);
+    const response = await fetch("/api/original", { method: "POST", body: form });
+    if (!response.ok) throw new Error("The original file could not sync to Neon.");
+  }
+
+  async function storeOriginal(id: string, original: File) {
+    let cached = false;
+    try { await saveOriginal(id, original); cached = true; } catch { /* Cloud copy remains primary. */ }
+    try { await uploadOriginal(id, original); }
+    catch (error) { if (!cached) throw error; setSyncStatus("error"); }
+  }
+
+  async function signOut() {
+    try {
+      const result = await authClient.signOut();
+      if (result.error) throw new Error(result.error.message || t("authFailed"));
+      localStorage.removeItem(storageKey);
+      window.location.assign("/read");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t("authFailed")); shelf.current?.close(); }
+  }
+
+  async function mergeGuestShelf() {
+    setMergeBusy(true); setMergeError("");
+    try {
+      const response = await fetch("/api/library/merge", { method: "POST" });
+      const result = await response.json() as { code?: string };
+      if (!response.ok) {
+        const messages: Record<string, UiKey> = { books_limit: "mergeBooksLimit", cards_limit: "mergeCardsLimit", size_limit: "mergeSizeLimit", files_conflict: "mergeFilesConflict", empty_guest: "mergeNothing", no_guest: "mergeNothing", linked_guest: "mergeFailed" };
+        throw new Error(t(messages[result.code || ""] || "mergeFailed"));
+      }
+      localStorage.removeItem(storageKey);
+      window.location.reload();
+    } catch (cause) { setMergeError(cause instanceof Error ? cause.message : t("mergeFailed")); setMergeBusy(false); }
+  }
+
+  async function removeDocument(id: string) {
+    const document = custom.find(item => item.id === id);
+    if (!document) return;
+    setRemoveBusy(true); setError("");
+    try {
+      saveVersion.current += 1;
+      await saveQueue.current.catch(() => {});
+      const response = await fetch(`/api/original?documentId=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!response.ok) throw new Error(t("removeFailed"));
+      if (document.originalType) {
+        const ids = document.kind === "paper" ? Array.from({ length: document.pageCount || document.pages?.length || 1 }, (_, page) => `${id}:page:${page}`) : [id];
+        await Promise.all(ids.map(fileId => deleteOriginal(fileId).catch(() => {})));
+      }
+      setCustom(previous => previous.filter(item => item.id !== id));
+      setCards(previous => previous.filter(card => card.documentId !== id));
+      setMessagesByDoc(previous => { const next = { ...previous }; delete next[id]; return next; });
+      setBookmarks(previous => { const next = { ...previous }; delete next[id]; return next; });
+      setPageByDoc(previous => { const next = { ...previous }; delete next[id]; return next; });
+      setCompletedIds(previous => previous.filter(item => item !== id));
+      if (selectedId === id) setSelectedId(samples[0].id);
+      setRemovingId(null);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t("removeFailed")); setSyncStatus("error"); shelf.current?.close(); }
+    finally { setRemoveBusy(false); }
+  }
 
   useEffect(() => {
     if (showAdd) dialog.current?.showModal();
@@ -483,8 +597,8 @@ export default function Reader() {
             const existing = custom.find(item => item.id === paperTargetId);
             const pageIndex = existing?.pages?.length || 0;
             const scannedText = result.text.slice(0, 16000);
-            try { await saveOriginal(`${id}:page:${pageIndex}`, file); }
-            catch { setError("The photo could not be saved in this browser. The extracted text is still available."); }
+            try { await storeOriginal(`${id}:page:${pageIndex}`, file); }
+            catch { setError("The photo could not be saved. The extracted text is still available."); }
             const location = paperPageNumber.trim() ? `${t("page")} ${paperPageNumber.trim()}` : `${t("page")} ${pageIndex + 1}`;
             if (existing) {
               setCustom(previous => previous.map(item => item.id === id ? { ...item, pages: [...(item.pages || [item.text]), scannedText], locations: [...(item.locations || []), location], text: `${item.text}\n\n${scannedText}`.slice(0, 120000), pageCount: pageIndex + 1 } : item));
@@ -498,8 +612,8 @@ export default function Reader() {
             return;
           }
           let originalType: "pdf" | "image" | undefined;
-          try { await saveOriginal(id, file); originalType = file.type === "application/pdf" ? "pdf" : "image"; }
-          catch { setError("The original file could not be saved in this browser. The extracted text is still available."); }
+          try { await storeOriginal(id, file); originalType = file.type === "application/pdf" ? "pdf" : "image"; }
+          catch { setError("The original file could not be saved. The extracted text is still available."); }
           addDocument({ id, title: (title.trim() || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: "From your shelf", language: languages.find(item => item[0] === language)?.[1] || "Your text", source: `Sarvam Vision · ${result.pages || 1} page${result.pages === 1 ? "" : "s"}`, text: result.text, pages: result.pageTexts, pageCount: result.pages, originalType });
           setShowOriginal(Boolean(originalType));
           if (result.truncated) setError("Only the first part of this document was added. Try a shorter file for discussion.");
@@ -570,14 +684,27 @@ export default function Reader() {
     <dialog ref={shelf} className={`${s.dialog} ${s.shelf}`} aria-label="My shelf">
       <header><h2>{t("shelf")}</h2><button aria-label={t("close")} onClick={() => shelf.current?.close()}>×</button></header>
       <div>
-        {library.map(item => <button key={item.id} onClick={() => { shelf.current?.close(); selectReading(item.id); }} aria-current={selected.id === item.id}>
-          {item.source === "Panna original"
-            ? <span className={s.cover} style={{ backgroundPosition: item.language === "Hindi" ? "50%" : "7%" }} />
-            : <span className={s.cover}><Icon name="book" /></span>}
-          <span><strong>{item.title}</strong><small>{item.language} · {completedIds.includes(item.id) ? t("finished") : t("toRead")}</small></span>
-        </button>)}
+        {library.map(item => <div key={item.id} className={s.bookEntry}>
+          <div className={s.bookRow}>
+            <button className={s.bookSelect} onClick={() => { shelf.current?.close(); selectReading(item.id); }} aria-current={selected.id === item.id}>
+              {item.source === "Panna original"
+                ? <span className={s.cover} style={{ backgroundPosition: item.language === "Hindi" ? "50%" : "7%" }} />
+                : <span className={s.cover}><Icon name="book" /></span>}
+              <span><strong>{item.title}</strong><small>{item.language} · {completedIds.includes(item.id) ? t("finished") : t("toRead")}</small></span>
+            </button>
+            {custom.some(doc => doc.id === item.id) && <button className={s.bookDelete} aria-label={`${t("removeBook")}: ${item.title}`} onClick={() => setRemovingId(item.id)}>×</button>}
+          </div>
+          {removingId === item.id && <div className={s.removeConfirm}><span>{t("removeConfirm")}</span><button disabled={removeBusy} onClick={() => void removeDocument(item.id)}>{removeBusy ? t("removingBook") : t("removeBook")}</button><button disabled={removeBusy} onClick={() => setRemovingId(null)}>{t("close")}</button></div>}
+        </div>)}
       </div>
-      <p>{completedIds.length} {t("finished")} · {daysThisWeek} {t("readingDays")} · {t("savedHere")}</p>
+      <p>{completedIds.length} {t("finished")} · {daysThisWeek} {t("readingDays")} · {t(`sync${syncStatus[0].toUpperCase()}${syncStatus.slice(1)}` as UiKey)}</p>
+      <div className={s.shelfAccount}>{account ? <><span>{account.email}</span><button onClick={() => void signOut()}>{t("signOut")}</button></> : <><span>{t("accountShelfTip")}</span><a href="/auth">{t("accountAction")}</a></>}</div>
+      {guestShelf && <div className={s.mergeNotice}>
+        <strong>{t("mergeHeading")}</strong>
+        <p>{[[guestShelf.books, "mergeBooks"], [guestShelf.cards, "mergeCards"], [guestShelf.savedPlaces, "mergePlaces"], [guestShelf.progress, "mergeProgress"], [guestShelf.conversations, "mergeConversations"]].filter(([count]) => Number(count) > 0).map(([count, key]) => `${count} ${t(key as UiKey)}`).join(" · ")}. {t("mergeTip")}</p>
+        {mergeError && <p role="alert">{mergeError}</p>}
+        <div><button disabled={mergeBusy} onClick={() => void mergeGuestShelf()}>{mergeBusy ? t("mergeWorking") : t("mergeAction")}</button><button disabled={mergeBusy} onClick={() => setGuestShelf(null)}>{t("mergeKeepSeparate")}</button></div>
+      </div>}
       <details className={s.storageNote}><summary>{t("storageSummary")}</summary><p>{t("storageDetail")}</p></details>
     </dialog>
 
@@ -601,7 +728,7 @@ export default function Reader() {
         {selected.originalType && originalStatus === "missing" && <p className={s.savedNotice}>{t("originalUnavailable")}</p>}
         {selected.kind === "kindle" && <p className={s.savedNotice}>{t("kindleReadTip")}</p>}
         {selected.originalType && showOriginal && <div id="reading-source" className={s.originalViewer}>
-          {originalUrl ? selected.originalType === "pdf" ? <iframe key={`${selected.id}-${currentPage}`} title={`${selected.title}, ${t("page")} ${currentPage + 1}`} src={`${originalUrl}#page=${currentPage + 1}&toolbar=0`} /> : <img src={originalUrl} alt={`${selected.title}, ${t("page")} ${currentPage + 1}`} /> : <p>{t("loadingOriginal")}</p>}
+          {originalUrl ? selected.originalType === "pdf" ? <PdfPage url={originalUrl} pageNumber={currentPage + 1} title={selected.title} loading={t("loadingOriginal")} unavailable={t("originalUnavailable")} zoomIn={t("zoomIn")} zoomOut={t("zoomOut")} pageLabel={t("page")} /> : <img src={originalUrl} alt={`${selected.title}, ${t("page")} ${currentPage + 1}`} /> : <p>{t("loadingOriginal")}</p>}
           <p>{t("selectLineTip")}</p>
         </div>}
         {selected.source === "Panna original" && <Image className={s.scene} src="/images/bookshop.webp" alt="A little bookshop on a rainy lane in Old Delhi" width={1800} height={600} unoptimized preload />}

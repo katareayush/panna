@@ -32,3 +32,15 @@ export async function loadOriginal(id: string): Promise<Blob | undefined> {
     });
   } finally { database.close(); }
 }
+
+export async function deleteOriginal(id: string): Promise<void> {
+  const database = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(storeName, "readwrite");
+      transaction.objectStore(storeName).delete(id);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  } finally { database.close(); }
+}

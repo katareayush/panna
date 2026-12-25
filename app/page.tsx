@@ -9,7 +9,7 @@ import LanguagePicker from "./LanguagePicker";
 import Link from "next/link";
 import Sample from "./Sample";
 import s from "./page.module.css";
-import { productLanguages, uiCopy, type UiKey } from "../lib/ui-copy";
+import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../lib/ui-copy";
 
 const steps: Array<[UiKey, UiKey]> = [["homeBring", "homeBringText"], ["homeTalk", "homeTalkText"], ["homeReturn", "homeReturnText"]];
 
@@ -34,7 +34,7 @@ export default function Home() {
   useEffect(() => {
     if (language === "en-IN") { setCopy({}); return; }
     setCopy({});
-    const cacheKey = `panna:ui:${language}:v7`;
+    const cacheKey = `panna:ui:${language}:v${uiCopyVersion}`;
     try { const cached = localStorage.getItem(cacheKey); if (cached) { setCopy(JSON.parse(cached)); return; } } catch { /* Fetch fresh copy. */ }
     let cancelled = false;
     fetch("/api/localize", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language }) })
