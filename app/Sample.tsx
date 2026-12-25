@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import s from "./page.module.css";
 
 const examples = [
@@ -9,23 +10,15 @@ const examples = [
   ["Hinglish", "Is line ka kya matlab hai?", "Kabhi kabhi raasta bhatakne se ek nayi raah mil jaati hai. Bachchi kahaani ka end bhool gayi, par ye baat usse yaad rahi."],
 ];
 
-export default function Sample() {
+export default function Sample({ heading, live }: { heading: string; live: string }) {
   const [index, setIndex] = useState(0);
   const [, question, answer] = examples[index];
   return <section className={s.sample} id="sample" aria-label="Sample conversation">
     <div>
-      <h2>One line, three languages.</h2>
+      <h2>{heading}</h2>
       <blockquote>“Losing your way and finding a new path can sometimes be the same thing.”</blockquote>
       <cite>The shop after the rain · Panna original</cite>
-      <figure className={s.demo}>
-        <div className={s.poster} aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="32" height="32">
-            <circle cx="16" cy="16" r="16" fill="#fffcf6" />
-            <path d="M13 10v12l10-6z" fill="currentColor" />
-          </svg>
-        </div>
-        <figcaption>Video demo<small>Coming soon</small></figcaption>
-      </figure>
+      <Link className={s.sampleLink} href="/read">{live} →</Link>
     </div>
     <div className={s.conversation}>
       <div className={s.languages}>{examples.map(([name], i) =>

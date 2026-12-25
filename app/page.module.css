@@ -21,23 +21,33 @@
 .page .open:hover { background: var(--clay); color: white; }
 .hero {
   display: grid;
-  grid-template-columns: 47% 48%;
-  column-gap: 5%;
+  grid-template-columns: minmax(0, 49%) minmax(0, 47%);
+  column-gap: 4%;
   align-items: center;
-  padding-block: clamp(58px, 12svh, 138px) clamp(70px, 15svh, 162px);
+  padding-block: clamp(62px, 9svh, 112px) clamp(78px, 11svh, 128px);
 }
-.hero h1 { font-size: clamp(41px, 4.85vw, 70px); font-weight: 480; line-height: 1.1; letter-spacing: -.055em; }
+.heroCopy { position: relative; z-index: 1; }
+.eyebrow { display: inline-flex; align-items: center; gap: 9px; color: var(--clay); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.eyebrowDot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px #a746321c; }
+.hero h1 { margin-top: 22px; font-size: clamp(42px, 4.9vw, 72px); font-weight: 480; line-height: 1.06; letter-spacing: -.06em; text-wrap: balance; }
 .hero em {
-  display: inline-block;
-  font-size: 1.12em;
-  letter-spacing: -.035em;
+  font-size: 1.05em;
+  font-weight: 420;
+  letter-spacing: -.045em;
   color: var(--clay);
-  white-space: nowrap;
 }
-.hero p { text-wrap: balance; font-size: clamp(16px, 1.27vw, 18px); letter-spacing: -.015em; margin: 24px 0 34px; max-width: min(95%, 395px); }
+.heroCopy > p { text-wrap: pretty; font-size: clamp(16px, 1.27vw, 18px); letter-spacing: -.015em; margin: 24px 0 30px; max-width: 460px; }
 .page .credit { margin-top: 24px; width: fit-content; gap: 5px; color: #705948; font-size: 14px; }
 .credit img:first-child { margin-left: 4px; }
+.heroPoints { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 40px; padding-top: 22px; border-top: 1px solid var(--line); }
+.heroPoints > div { display: flex; gap: 8px; align-items: flex-start; min-width: 0; }
+.heroPoints > div > span { color: var(--clay); font-size: 11px; font-weight: 700; line-height: 1.5; }
+.hero .heroPoints p { display: grid; gap: 4px; margin: 0; min-width: 0; line-height: 1.3; }
+.heroPoints strong { font-size: 12px; font-weight: 700; }
+.heroPoints small { color: #806655; font-size: 11px; line-height: 1.35; }
+.heroVisual { position: relative; min-width: 0; }
 .book { mix-blend-mode: multiply; position: relative; width: 100%; }
+.formatTag { position: absolute; left: 50%; bottom: -22px; transform: translateX(-50%); width: max-content; max-width: 100%; padding: 10px 15px; border-radius: 100px; background: #fffcf6; border: 1px solid #dfcfb9; box-shadow: 0 8px 28px #56351712; color: #7e5c48; text-align: center; font-size: 10px; font-weight: 700; letter-spacing: .09em; }
 .actions { gap: 30px; font-weight: 500; font-size: 15px; }
 .actions span { transform: rotate(90deg); }
 .actions .primary { color: white; background: var(--clay); padding: 14px 22px; gap: 20px; box-shadow: 0 4px 10px #8a342020; }
@@ -53,6 +63,7 @@
 .sample h2, .faq h2 { font-size: clamp(32px, 3vw, 43px); letter-spacing: -.045em; font-weight: 480; line-height: 1.1; }
 .sample blockquote { font: 400 clamp(24px, 2vw, 31px)/1.3 var(--font-panna-serif), serif; margin: 30px 0 12px; }
 .sample cite { font-style: normal; font-size: 14px; color: #684f3d; }
+.sampleLink { width: fit-content; margin-top: 25px; font-weight: 600; color: var(--clay); }
 .conversation { border-radius: 18px; background: #fffcf6; padding: 32px; min-height: 260px; }
 .languages { gap: 6px; }
 .languages button { padding: 8px 14px; font-size: 14px; border-radius: 20px; font-weight: 550; }
@@ -69,6 +80,7 @@
 .faq p { padding: 12px 5% 0 0; }
 .footer { border-top: 1px solid var(--line); padding-block: 36px; }
 @media (max-width: 1020px) {
+  .heroPoints { gap: 8px; }
   .actions { gap: 18px; font-size: 14px; }
   .actions .primary { gap: 12px; padding: 14px 18px; }
   .steps article { padding-inline: 9% 5%; }
@@ -79,15 +91,17 @@
   .header nav { display: none; }
   .page .credit { margin: 20px auto 0; }
   .header { padding-block: 20px; }
+  .header { flex-wrap: wrap; gap: 10px; }
   .brand { font-size: 26px; }
   .brand svg { width: 31px; }
   .open { font-size: 14px; padding: 10px 14px; }
   .hero, .sample, .faq { grid-template-columns: 1fr; gap: 35px; }
   .hero { padding-block: clamp(24px, 5svh, 56px) 56px; text-align: center; }
-  .hero h1 { font-size: clamp(32px, min(10.2vw, 7.2svh), 56px); }
-  .hero p { max-width: 370px; margin: 18px auto 26px; font-size: 16px; }
+  .hero h1 { font-size: clamp(38px, min(9vw, 7.2svh), 58px); }
+  .heroCopy > p { max-width: 490px; margin: 18px auto 26px; font-size: 16px; }
   .actions { justify-content: center; flex-wrap: wrap; }
-  .book { max-width: clamp(300px, 90svh - 290px, 440px); margin: auto; }
+  .heroPoints { max-width: 550px; margin-inline: auto; text-align: left; }
+  .heroVisual { max-width: 550px; width: 100%; margin: auto; }
   .steps { grid-template-columns: 1fr; gap: 36px; padding: 44px 0; }
   .steps article, .steps article:first-child { border: none; padding: 0; display: grid; grid-template-columns: 21% 1fr; column-gap: 5%; }
   .icon { width: 100%; max-width: 95px; aspect-ratio: 1; height: auto; margin: 0; grid-row: span 2; }
@@ -101,9 +115,11 @@
 }
 @media (max-width: 800px) and (max-height: 655px) {
   .hero { padding-top: 20px; row-gap: 22px; }
-  .book { max-width: clamp(230px, 44svh, 300px); }
+  .heroVisual { max-width: 460px; }
 }
 @media (max-width: 370px) {
+  .heroPoints { grid-template-columns: 1fr; gap: 9px; }
+  .formatTag { font-size: 8px; padding: 8px 10px; }
   .actions { gap: 12px; font-size: 13px; }
   .actions .primary { padding: 13px; }
   .languages { gap: 0; }
@@ -114,7 +130,6 @@
   .book img { animation: posterFallback 0s 1s backwards; }
 }
 @keyframes posterFallback { from { visibility: hidden; } }
-
 .demo { display: flex; align-items: center; gap: 16px; margin-top: 28px; }
 .poster {
   display: grid;

@@ -129,7 +129,7 @@ function frame(ctx: Pen, image: HTMLImageElement, ms: number) {
   fly(ctx, ms);
 }
 
-export default function BookIntro() {
+export default function BookIntro({ alt }: { alt: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const image = useRef<HTMLImageElement>(null);
   useEffect(() => {
@@ -171,7 +171,7 @@ export default function BookIntro() {
   }, []);
 
   return <div className={s.book}>
-    <Image ref={image} src="/images/himalaya.webp" alt="A Himalayan village, river and paper birds rising from an open book" width={1536} height={1024} preload unoptimized />
+    <Image ref={image} src="/images/himalaya.webp" alt={alt} width={1536} height={1024} preload unoptimized />
     <canvas ref={canvas} hidden aria-hidden="true" />
   </div>;
 }

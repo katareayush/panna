@@ -5,16 +5,24 @@ import Image from "next/image";
 import SarvamCredit from "../SarvamCredit";
 import { accent } from "../fonts";
 import Brand from "../Brand";
+import LanguagePicker from "../LanguagePicker";
 import s from "./reader.module.css";
 import { samples } from "../../lib/samples";
-import type { ChatMessage, ReadingDocument, ReviewCard } from "../../lib/types";
+import { loadOriginal, saveOriginal } from "../../lib/local-files";
+import { parseKindleClippings } from "../../lib/kindle";
+import { productLanguages, uiCopy, type UiKey } from "../../lib/ui-copy";
+import type { ChatMessage, ReadingBookmark, ReadingDocument, ReviewCard } from "../../lib/types";
 
 const storageKey = "panna:reader:v1";
 const day = 24 * 60 * 60 * 1000;
+const localDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const languages = [
   ["indic", "Auto detect"], ["hi-IN", "Hindi"], ["en-IN", "English"], ["ta-IN", "Tamil"],
   ["te-IN", "Telugu"], ["bn-IN", "Bengali"], ["mr-IN", "Marathi"], ["gu-IN", "Gujarati"],
-  ["kn-IN", "Kannada"], ["ml-IN", "Malayalam"], ["pa-IN", "Punjabi"], ["ur-IN", "Urdu"],
+  ["kn-IN", "Kannada"], ["ml-IN", "Malayalam"], ["pa-IN", "Punjabi"], ["od-IN", "Odia"],
+  ["as-IN", "Assamese"], ["brx-IN", "Bodo"], ["doi-IN", "Dogri"], ["ks-IN", "Kashmiri"],
+  ["kok-IN", "Konkani"], ["mai-IN", "Maithili"], ["mni-IN", "Manipuri"], ["ne-IN", "Nepali"],
+  ["sa-IN", "Sanskrit"], ["sat-IN", "Santali"], ["sd-IN", "Sindhi"], ["ur-IN", "Urdu"],
 ];
 
 const prompts = {
@@ -52,6 +60,29 @@ export default function Reader() {
   const [cards, setCards] = useState<ReviewCard[]>([]);
   const [messagesByDoc, setMessagesByDoc] = useState<Record<string, ChatMessage[]>>({});
   const [completedIds, setCompletedIds] = useState<string[]>([]);
+  const [bookmarks, setBookmarks] = useState<Record<string, ReadingBookmark>>({});
+  const [readingDays, setReadingDays] = useState<string[]>([]);
+  const [showStop, setShowStop] = useState(false);
+  const [thought, setThought] = useState("");
+  const [kindleLocation, setKindleLocation] = useState("");
+  const [savedNotice, setSavedNotice] = useState("");
+  const [recordingTarget, setRecordingTarget] = useState<"prompt" | "thought" | null>(null);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
+  const [selectedText, setSelectedText] = useState("");
+  const [translationTarget, setTranslationTarget] = useState("hi-IN");
+  const [translation, setTranslation] = useState("");
+  const [translationBusy, setTranslationBusy] = useState(false);
+  const [pageByDoc, setPageByDoc] = useState<Record<string, number>>({});
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [originalUrl, setOriginalUrl] = useState<string | null>(null);
+  const [originalStatus, setOriginalStatus] = useState<"loading" | "ready" | "missing">("loading");
+  const [uiLanguage, setUiLanguage] = useState("en-IN");
+  const [localizedCopy, setLocalizedCopy] = useState<Partial<Record<UiKey, string>>>({});
+  const [cardTranslations, setCardTranslations] = useState<Record<string, { question: string; answer: string }>>({});
+  const [translatedPages, setTranslatedPages] = useState<Record<string, string>>({});
+  const [readTranslated, setReadTranslated] = useState(false);
+  const [translatingPage, setTranslatingPage] = useState(false);
   const [ready, setReady] = useState(false);
   const [panel, setPanel] = useState("discuss");
   const [showAdd, setShowAdd] = useState(false);
@@ -61,6 +92,13 @@ export default function Reader() {
   const [file, setFile] = useState<File | null>(null);
   const [language, setLanguage] = useState("indic");
   const [importStatus, setImportStatus] = useState("");
+  const [paperTargetId, setPaperTargetId] = useState<string | null>(null);
+  const [paperPageNumber, setPaperPageNumber] = useState("");
+  const [returnBrief, setReturnBrief] = useState<{ recap: string; returnQuestion: string; nextStep: string } | null>(null);
+  const [returnBusy, setReturnBusy] = useState(false);
+  const [trailQuery, setTrailQuery] = useState("");
+  const [trailResult, setTrailResult] = useState<{ answer: string; references: number[] } | null>(null);
+  const [trailBusy, setTrailBusy] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [cardBusy, setCardBusy] = useState(false);
@@ -69,6 +107,11 @@ export default function Reader() {
 
   const shelf = useRef<HTMLDialogElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const stopDialog = useRef<HTMLDialogElement>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const recordingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playingAudio = useRef<HTMLAudioElement | null>(null);
+  const playingAudioUrl = useRef<string | null>(null);
   const thread = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
 
@@ -77,6 +120,26 @@ export default function Reader() {
   const messages = messagesByDoc[selected?.id] || [];
   const selectedCards = cards.filter(card => card.documentId === selected?.id);
   const dueCards = selectedCards.filter(card => card.dueAt <= Date.now());
+  const bookmark = bookmarks[selected.id];
+  const currentPage = Math.min(pageByDoc[selected.id] ?? bookmark?.page ?? 0, (selected.pageCount || selected.pages?.length || 1) - 1);
+  const pageCount = selected.pageCount || selected.pages?.length || 1;
+  const pageText = selected.pages ? selected.pages[currentPage] || "" : selected.text;
+  const pageLocation = selected.locations?.[currentPage];
+  const translatedPageKey = `${selected.id}:${currentPage}:${uiLanguage}`;
+  const displayText = readTranslated ? translatedPages[translatedPageKey] || pageText : pageText;
+  const currentPassage = pageText.trim().length >= 80 ? pageText.slice(0, 16000) : pageText.trim() ? (selected.pages || [selected.text]).slice(Math.max(0, currentPage - 1), currentPage + 2).join("\n\n").slice(0, 16000) : "";
+  const paragraphs = pageText.split(/\n\s*\n/);
+  const weekStart = new Date();
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - 6);
+  const daysThisWeek = readingDays.filter(value => new Date(`${value}T00:00:00`) >= weekStart).length;
+  const lastSevenDays = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+    date.setDate(date.getDate() - 6 + index);
+    return { key: localDay(date), label: date.toLocaleDateString(undefined, { weekday: "short" }) };
+  });
+  const t = (key: UiKey) => localizedCopy[key] || uiCopy[key];
+  const languageName = new Intl.DisplayNames(["en"], { type: "language" }).of(uiLanguage.split("-")[0]) || "English";
 
   useEffect(() => {
     try {
@@ -86,15 +149,73 @@ export default function Reader() {
       if (Array.isArray(stored.cards)) setCards(stored.cards);
       if (stored.messagesByDoc && typeof stored.messagesByDoc === "object") setMessagesByDoc(stored.messagesByDoc);
       if (Array.isArray(stored.completedIds)) setCompletedIds(stored.completedIds);
+      if (stored.bookmarks && typeof stored.bookmarks === "object") setBookmarks(stored.bookmarks);
+      if (Array.isArray(stored.readingDays)) setReadingDays(stored.readingDays);
+      if (stored.pageByDoc && typeof stored.pageByDoc === "object") setPageByDoc(stored.pageByDoc);
+      const preferred = localStorage.getItem("panna:language") || stored.uiLanguage;
+      if (productLanguages.some(item => item[0] === preferred)) setUiLanguage(preferred);
     } catch { /* Start with the sample shelf if storage is unavailable. */ }
     setReady(true);
   }, []);
 
   useEffect(() => {
     if (!ready) return;
-    try { localStorage.setItem(storageKey, JSON.stringify({ custom, selectedId, cards, messagesByDoc, completedIds })); }
+    try { localStorage.setItem(storageKey, JSON.stringify({ custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, pageByDoc, uiLanguage })); localStorage.setItem("panna:language", uiLanguage); }
     catch { setError("This browser could not save your reading. Try a smaller passage."); }
-  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds]);
+  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, pageByDoc, uiLanguage]);
+
+  useEffect(() => {
+    if (uiLanguage === "en-IN") { setLocalizedCopy({}); return; }
+    setLocalizedCopy({});
+    const cacheKey = `panna:ui:${uiLanguage}:v7`;
+    try {
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) { setLocalizedCopy(JSON.parse(cached)); return; }
+    } catch { /* Fetch a fresh translation. */ }
+    let cancelled = false;
+    fetch("/api/localize", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language: uiLanguage }) })
+      .then(async response => { if (!response.ok) throw new Error(); return response.json() as Promise<{ copy: Partial<Record<UiKey, string>> }>; })
+      .then(result => { if (!cancelled) { setLocalizedCopy(result.copy); try { localStorage.setItem(cacheKey, JSON.stringify(result.copy)); } catch { /* Keep it for this session. */ } } })
+      .catch(() => { if (!cancelled) setLocalizedCopy({}); });
+    return () => { cancelled = true; };
+  }, [uiLanguage]);
+
+  useEffect(() => { setTranslationTarget(uiLanguage); }, [uiLanguage]);
+  useEffect(() => { setReadTranslated(false); setTrailResult(null); setReturnBrief(null); }, [uiLanguage]);
+
+  useEffect(() => {
+    const toTranslate = cards.filter(card => card.documentId === selected.id && card.languageCode !== uiLanguage && !cardTranslations[`${uiLanguage}:${card.id}`]);
+    if (!toTranslate.length) return;
+    let cancelled = false;
+    async function translateCards() {
+      for (let index = 0; index < toTranslate.length; index += 10) {
+        try {
+          const response = await fetch("/api/card-language", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language: uiLanguage, cards: toTranslate.slice(index, index + 10).map(card => ({ id: card.id, question: card.question, answer: card.answer })) }) });
+          if (!response.ok) break;
+          const result = await response.json() as { cards?: Array<{ id: string; question: string; answer: string }> };
+          if (cancelled) return;
+          setCardTranslations(previous => ({ ...previous, ...Object.fromEntries((result.cards || []).map(card => [`${uiLanguage}:${card.id}`, { question: card.question, answer: card.answer }])) }));
+        } catch { break; }
+      }
+    }
+    void translateCards();
+    return () => { cancelled = true; };
+  }, [cards, selected.id, uiLanguage]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let url: string | null = null;
+    if (selected.originalType) {
+      setOriginalUrl(null);
+      setOriginalStatus("loading");
+      setShowOriginal(true);
+      loadOriginal(selected.kind === "paper" ? `${selected.id}:page:${currentPage}` : selected.id).then(blob => {
+        if (!cancelled && blob) { url = URL.createObjectURL(blob); setOriginalUrl(url); setOriginalStatus("ready"); }
+        else if (!cancelled) { setOriginalUrl(null); setOriginalStatus("missing"); setShowOriginal(false); }
+      }).catch(() => { if (!cancelled) { setOriginalUrl(null); setOriginalStatus("missing"); setShowOriginal(false); } });
+    }
+    return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
+  }, [selected.id, selected.originalType, selected.kind, currentPage]);
 
   useEffect(() => {
     if (showAdd) dialog.current?.showModal();
@@ -102,23 +223,234 @@ export default function Reader() {
   }, [showAdd]);
 
   useEffect(() => {
+    if (showStop) stopDialog.current?.showModal();
+    else stopDialog.current?.close();
+  }, [showStop]);
+
+  useEffect(() => {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
   }, [messages.length, selected.id, panel, busy]);
+
+  useEffect(() => () => {
+    if (recordingTimer.current) clearTimeout(recordingTimer.current);
+    if (recorder.current?.state === "recording") { recorder.current.onstop = null; recorder.current.stop(); }
+    recorder.current?.stream.getTracks().forEach(track => track.stop());
+    playingAudio.current?.pause();
+    if (playingAudioUrl.current) URL.revokeObjectURL(playingAudioUrl.current);
+  }, []);
 
   function selectReading(id: string) {
     setSelectedId(id);
     setPrompt("");
+    setSelectedText("");
+    setTranslation("");
+    setReadTranslated(false);
+    setShowOriginal(Boolean(library.find(item => item.id === id)?.originalType));
     setError("");
+    setSavedNotice("");
+    setReturnBrief(null);
+    setTrailResult(null); setTrailQuery("");
     setPanel("discuss");
     window.scrollTo(0, 0);
   }
 
+  function continueReading() {
+    if (bookmark?.page !== undefined) setPageByDoc(previous => ({ ...previous, [selected.id]: bookmark.page! }));
+    requestAnimationFrame(() => document.getElementById(showOriginal ? "reading-source" : `reading-paragraph-${bookmark?.paragraph ?? 0}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+
+  async function prepareReturn() {
+    if (returnBusy) return;
+    const savedPage = Math.max(0, Math.min(bookmark?.page ?? currentPage, (selected.pages?.length || 1) - 1));
+    const source = selected.pages?.[savedPage] || selected.text;
+    const excerpt = source.trim().length >= 20 ? source.slice(0, 6000) : selected.text.slice(0, 6000);
+    if (excerpt.trim().length < 20) { setError("There is not enough saved text to prepare a return brief."); return; }
+    setReturnBusy(true); setError(""); setReturnBrief(null);
+    try {
+      const response = await fetch("/api/reentry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: selected.title, excerpt, thought: bookmark?.thought || "", language: uiLanguage }) });
+      const result = await response.json() as { recap?: string; returnQuestion?: string; nextStep?: string; error?: string };
+      if (!response.ok || !result.recap || !result.returnQuestion || !result.nextStep) throw new Error(result.error || "Could not prepare a return brief.");
+      setReturnBrief({ recap: result.recap, returnQuestion: result.returnQuestion, nextStep: result.nextStep });
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not prepare a return brief."); }
+    finally { setReturnBusy(false); }
+  }
+
+  function openAdd(tab: "paste" | "upload" | "kindle" | "paper", targetId: string | null = null) {
+    setAddTab(tab); setPaperTargetId(targetId); setFile(null); setError(""); setImportStatus(""); setShowAdd(true);
+  }
+
+  function changePage(page: number) {
+    setPageByDoc(previous => ({ ...previous, [selected.id]: Math.max(0, Math.min(page, pageCount - 1)) }));
+    setSelectedText(""); setTranslation("");
+    setReadTranslated(false);
+    setReturnBrief(null);
+  }
+
+  async function traceIdea(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (trailBusy || !trailQuery.trim()) return;
+    const sourcePages = (selected.pages || [selected.text]).slice(0, currentPage + 1).map((text, index) => ({ page: index + 1, text: text.slice(0, 1000) })).filter(item => item.text.trim()).slice(-20);
+    setTrailBusy(true); setTrailResult(null); setError("");
+    try {
+      const response = await fetch("/api/trail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: trailQuery.trim(), pages: sourcePages, language: uiLanguage }) });
+      const result = await response.json() as { answer?: string; references?: number[]; error?: string };
+      if (!response.ok || !result.answer) throw new Error(result.error || "Could not trace that idea.");
+      setTrailResult({ answer: result.answer, references: result.references || [] });
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not trace that idea."); }
+    finally { setTrailBusy(false); }
+  }
+
+  function currentParagraph() {
+    if (showOriginal || readTranslated) return 0;
+    const elements = [...document.querySelectorAll<HTMLElement>("[data-reading-paragraph]")];
+    const readingLine = window.innerHeight * 0.45;
+    const visible = elements.findIndex(element => element.getBoundingClientRect().bottom > readingLine);
+    return visible < 0 ? Math.max(0, elements.length - 1) : visible;
+  }
+
+  async function recordVoice(target: "prompt" | "thought") {
+    if (recorder.current?.state === "recording") {
+      recorder.current.stop();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError("Voice recording is unavailable in this browser. You can type instead.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = ["audio/webm", "audio/mp4", "audio/ogg"].find(type => MediaRecorder.isTypeSupported(type));
+      const active = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const chunks: BlobPart[] = [];
+      active.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      active.onstop = async () => {
+        if (recordingTimer.current) clearTimeout(recordingTimer.current);
+        stream.getTracks().forEach(track => track.stop());
+        setRecordingTarget(null);
+        if (!chunks.length) return;
+        setVoiceBusy(true);
+        try {
+          const type = active.mimeType.split(";")[0] || "audio/webm";
+          const form = new FormData();
+          form.set("audio", new File(chunks, `voice.${type === "audio/mp4" ? "m4a" : type.split("/")[1]}`, { type }));
+          const response = await fetch("/api/transcribe", { method: "POST", body: form });
+          const result = await response.json() as { transcript?: string; error?: string };
+          if (!response.ok || !result.transcript) throw new Error(result.error || "Could not understand the recording.");
+          if (target === "thought") setThought(result.transcript.slice(0, 500));
+          else setPrompt(result.transcript.slice(0, 1000));
+        } catch (error) { setError(error instanceof Error ? error.message : "Could not understand the recording."); }
+        finally { setVoiceBusy(false); }
+      };
+      recorder.current = active;
+      active.start();
+      setRecordingTarget(target);
+      setError("");
+      recordingTimer.current = setTimeout(() => { if (active.state === "recording") active.stop(); }, 25000);
+    } catch { setError("Microphone access was unavailable. You can type instead."); }
+  }
+
+  async function speakReply(content: string, index: number) {
+    if (playingAudio.current) { playingAudio.current.pause(); playingAudio.current = null; setSpeakingIndex(null); }
+    if (playingAudioUrl.current) { URL.revokeObjectURL(playingAudioUrl.current); playingAudioUrl.current = null; }
+    setSpeakingIndex(index);
+    try {
+      const response = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: content.slice(0, 2500) }) });
+      if (!response.ok) throw new Error("Could not play this reply.");
+      const url = URL.createObjectURL(await response.blob());
+      playingAudioUrl.current = url;
+      const player = new Audio(url);
+      playingAudio.current = player;
+      player.onended = () => { URL.revokeObjectURL(url); playingAudioUrl.current = null; playingAudio.current = null; setSpeakingIndex(null); };
+      player.onerror = () => { URL.revokeObjectURL(url); playingAudioUrl.current = null; playingAudio.current = null; setSpeakingIndex(null); };
+      await player.play();
+    } catch { setSpeakingIndex(null); setError("Could not play this reply right now."); }
+  }
+
+  function captureSelection() {
+    const chosen = window.getSelection()?.toString().trim() || "";
+    if (chosen) { setSelectedText(chosen.slice(0, 1000)); setTranslation(""); }
+  }
+
+  async function translateSelection() {
+    if (!selectedText || translationBusy) return;
+    setTranslationBusy(true); setError("");
+    try {
+      const response = await fetch("/api/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: selectedText, target: translationTarget }) });
+      const result = await response.json() as { translation?: string; error?: string };
+      if (!response.ok || !result.translation) throw new Error(result.error || "Could not translate this selection.");
+      setTranslation(result.translation);
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not translate this selection."); }
+    finally { setTranslationBusy(false); }
+  }
+
+  async function translateCurrentPage() {
+    if (translatedPages[translatedPageKey]) { setReadTranslated(true); setShowOriginal(false); return; }
+    if (translatingPage) return;
+    setTranslatingPage(true); setError("");
+    try {
+      const response = await fetch("/api/translate-page", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: pageText.slice(0, 16000), language: uiLanguage }) });
+      const result = await response.json() as { translation?: string; error?: string };
+      if (!response.ok || !result.translation) throw new Error(result.error || "Could not translate this page.");
+      setTranslatedPages(previous => ({ ...previous, [translatedPageKey]: result.translation! }));
+      setReadTranslated(true);
+      setShowOriginal(false);
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not translate this page."); }
+    finally { setTranslatingPage(false); }
+  }
+
+  async function saveBookmark(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const documentId = selected.id;
+    const paragraph = currentParagraph();
+    const note = thought.trim().slice(0, 500);
+    const nearbyPassage = paragraphs.slice(Math.max(0, paragraph - 1), paragraph + 2).join("\n\n");
+    setBookmarks(previous => ({ ...previous, [documentId]: { page: currentPage, externalLocation: selected.kind === "kindle" ? kindleLocation.trim().slice(0, 40) || pageLocation : undefined, paragraph, thought: note, savedAt: Date.now() } }));
+    setReadingDays(previous => [...new Set([...previous, localDay(new Date())])].slice(-60));
+    setShowStop(false);
+    setThought(""); setKindleLocation("");
+    setSavedNotice(`Place saved at ${selected.pages ? `page ${currentPage + 1}` : `paragraph ${paragraph + 1}`}. Pick up here next time.`);
+    if (!note) return;
+    try {
+      const response = await fetch("/api/cards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passage: nearbyPassage.length >= 80 ? nearbyPassage.slice(0, 16000) : currentPassage, language: languageName, existingQuestions: selectedCards.slice(0, 20).map(card => card.question), readerThought: note }) });
+      const result = await response.json() as { card?: { question: string; answer: string } };
+      if (response.ok && result.card?.question && result.card.answer) {
+        setCards(previous => [{ ...result.card!, id: crypto.randomUUID(), documentId, page: currentPage, languageCode: uiLanguage, dueAt: Date.now() + day, streak: 0 }, ...previous].slice(0, 60));
+      }
+    } catch { /* The bookmark is saved even when a return question cannot be made. */ }
+  }
+
   function addDocument(document: ReadingDocument) {
-    setCustom(previous => [...previous, document].slice(-12));
+    setCustom(previous => [...previous, document].slice(-60));
     selectReading(document.id);
     setShowAdd(false);
     setTitle(""); setPastedText(""); setFile(null); setImportStatus(""); setError("");
     setPanel("discuss");
+  }
+
+  async function importKindle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!file) return;
+    setBusy(true); setError("");
+    try {
+      if (file.size > 5 * 1024 * 1024) throw new Error("Choose a My Clippings.txt file under 5 MB.");
+      const highlights = parseKindleClippings(await file.text());
+      if (!highlights.length) throw new Error(t("kindleEmpty"));
+      const grouped = new Map<string, typeof highlights>();
+      for (const highlight of highlights) {
+        const key = `${highlight.title}\0${highlight.author}`;
+        grouped.set(key, [...(grouped.get(key) || []), highlight]);
+      }
+      const books = [...grouped.values()].slice(0, 20).map(items => {
+        const kept = items.slice(0, 120).map(item => ({ ...item, text: item.text.slice(0, 700) }));
+        const match = custom.find(item => item.kind === "kindle" && item.title === kept[0].title && item.author === (kept[0].author || "Kindle"));
+        return { id: match?.id || crypto.randomUUID(), title: kept[0].title, author: kept[0].author || "Kindle", language: "Your highlights", source: "Kindle highlights", kind: "kindle" as const, text: kept.map(item => item.text).join("\n\n"), pages: kept.map(item => item.text), pageCount: kept.length, locations: kept.map(item => item.location) };
+      });
+      setCustom(previous => [...previous.filter(item => !books.some(book => book.id === item.id)), ...books].slice(-60));
+      selectReading(books[0].id);
+      setShowAdd(false); setFile(null); setTitle("");
+      setSavedNotice(`${books.length} ${t("kindleAdded")}`);
+    } catch (error) { setError(error instanceof Error ? error.message : t("kindleEmpty")); }
+    finally { setBusy(false); }
   }
 
   function addPasted(event: FormEvent<HTMLFormElement>) {
@@ -131,20 +463,45 @@ export default function Reader() {
   async function importFile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!file) return;
+    if (addTab === "paper" && !paperTargetId && !title.trim()) { setError("Add the paper book’s title."); return; }
+    if (addTab === "paper" && paperTargetId && (custom.find(item => item.id === paperTargetId)?.pages?.length || 0) >= 20) { setError("This paper book has reached the 20-page photo limit."); return; }
     setBusy(true); setError(""); setImportStatus("Sending page to Sarvam Vision…");
     try {
       const form = new FormData(); form.set("file", file); form.set("language", language);
       const started = await fetch("/api/import", { method: "POST", body: form });
       const start = await started.json() as { token?: string; error?: string };
       if (!started.ok || !start.token) throw new Error(start.error || "Could not start import.");
-      for (let attempt = 0; attempt < 45; attempt++) {
-        await new Promise(resolve => setTimeout(resolve, 2000));
+      for (let attempt = 0; attempt < 30; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 3000));
         const response = await fetch(`/api/import?token=${encodeURIComponent(start.token)}`);
-        const result = await response.json() as { status?: string; error?: string; text?: string; pages?: number; truncated?: boolean };
+        const result = await response.json() as { status?: string; error?: string; text?: string; pageTexts?: string[]; pages?: number; truncated?: boolean };
         if (!response.ok || result.error) throw new Error(result.error || "Could not read this page.");
         if (result.status === "completed" || result.status === "partially_completed") {
           if (typeof result.text !== "string") throw new Error("No readable text was returned.");
-          addDocument({ id: crypto.randomUUID(), title: (title.trim() || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: "From your shelf", language: languages.find(item => item[0] === language)?.[1] || "Your language", source: `Sarvam Vision · ${result.pages || 1} page${result.pages === 1 ? "" : "s"}`, text: result.text });
+          const id = paperTargetId || crypto.randomUUID();
+          if (addTab === "paper") {
+            const existing = custom.find(item => item.id === paperTargetId);
+            const pageIndex = existing?.pages?.length || 0;
+            const scannedText = result.text.slice(0, 16000);
+            try { await saveOriginal(`${id}:page:${pageIndex}`, file); }
+            catch { setError("The photo could not be saved in this browser. The extracted text is still available."); }
+            const location = paperPageNumber.trim() ? `${t("page")} ${paperPageNumber.trim()}` : `${t("page")} ${pageIndex + 1}`;
+            if (existing) {
+              setCustom(previous => previous.map(item => item.id === id ? { ...item, pages: [...(item.pages || [item.text]), scannedText], locations: [...(item.locations || []), location], text: `${item.text}\n\n${scannedText}`.slice(0, 120000), pageCount: pageIndex + 1 } : item));
+              setPageByDoc(previous => ({ ...previous, [id]: pageIndex }));
+              setSavedNotice(`${t("photoPage")} · ${location}`);
+              setShowAdd(false); setFile(null); setImportStatus(""); setPaperPageNumber(""); setPaperTargetId(null);
+            } else {
+              addDocument({ id, title: title.trim().slice(0, 100), author: "Your paper book", language: languages.find(item => item[0] === language)?.[1] || "Your text", source: "Paper book · Sarvam Vision", kind: "paper", text: scannedText, pages: [scannedText], pageCount: 1, locations: [location], originalType: "image" });
+              setShowOriginal(true); setPaperPageNumber(""); setPaperTargetId(null);
+            }
+            return;
+          }
+          let originalType: "pdf" | "image" | undefined;
+          try { await saveOriginal(id, file); originalType = file.type === "application/pdf" ? "pdf" : "image"; }
+          catch { setError("The original file could not be saved in this browser. The extracted text is still available."); }
+          addDocument({ id, title: (title.trim() || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: "From your shelf", language: languages.find(item => item[0] === language)?.[1] || "Your text", source: `Sarvam Vision · ${result.pages || 1} page${result.pages === 1 ? "" : "s"}`, text: result.text, pages: result.pageTexts, pageCount: result.pages, originalType });
+          setShowOriginal(Boolean(originalType));
           if (result.truncated) setError("Only the first part of this document was added. Try a shorter file for discussion.");
           return;
         }
@@ -157,13 +514,13 @@ export default function Reader() {
 
   async function send(text: string = prompt) {
     const message = text.trim();
-    if (!message || busy || !selected) return;
+    if (!message || busy || !selected || currentPassage.trim().length < 80) { if (currentPassage.trim().length < 80) setError("Sarvam Vision found too little text on this page for discussion."); return; }
     setBusy(true); setError(""); setPrompt(""); setPanel("discuss");
     if (window.innerWidth <= 900) document.getElementById("companion")?.scrollIntoView({ behavior: "auto", block: "start" });
     const history = messages.slice(-10);
     setMessagesByDoc(previous => ({ ...previous, [selected.id]: [...history, { role: "user" as const, content: message }] }));
     try {
-      const response = await fetch("/api/coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passage: selected.text, message, history }) });
+      const response = await fetch("/api/coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passage: currentPassage, message, history, language: uiLanguage }) });
       const result = await response.json() as { reply?: string; error?: string };
       if (!response.ok) throw new Error(result.error || "Panna could not respond.");
       if (!result.reply) throw new Error("Panna returned an empty reply.");
@@ -173,15 +530,15 @@ export default function Reader() {
   }
 
   async function makeCard() {
-    if (!selected || cardBusy) return;
+    if (!selected || cardBusy || currentPassage.trim().length < 80) { if (currentPassage.trim().length < 80) setError("Sarvam Vision found too little text on this page for a card."); return; }
     setCardBusy(true); setError("");
     try {
-      const response = await fetch("/api/cards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passage: selected.text, language: ["Your text", "Auto detect"].includes(selected.language) ? "the passage's language" : selected.language, existingQuestions: selectedCards.map(card => card.question) }) });
+      const response = await fetch("/api/cards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passage: currentPassage, language: languageName, existingQuestions: selectedCards.slice(0, 20).map(card => card.question) }) });
       const result = await response.json() as { card?: { question: string; answer: string }; error?: string };
       if (!response.ok) throw new Error(result.error || "Could not make a card.");
       if (!result.card?.question || !result.card.answer) throw new Error("No review card was returned.");
       const card = result.card;
-      setCards(previous => [{ question: card.question, answer: card.answer, id: crypto.randomUUID(), documentId: selected.id, dueAt: Date.now(), streak: 0 }, ...previous].slice(0, 60));
+      setCards(previous => [{ question: card.question, answer: card.answer, id: crypto.randomUUID(), documentId: selected.id, page: currentPage, languageCode: uiLanguage, dueAt: Date.now(), streak: 0 }, ...previous].slice(0, 60));
       setPanel("review");
     } catch (error) { setError(error instanceof Error ? error.message : "Could not make a card."); }
     finally { setCardBusy(false); }
@@ -195,119 +552,179 @@ export default function Reader() {
   const finished = completedIds.includes(selected.id);
   const hindi = selected.language === "Hindi";
   const makeButton = <button className={s.secondary} onClick={makeCard} disabled={cardBusy}>
-    <Icon name="plus" />{cardBusy ? "Making card…" : "New card"}
+    <Icon name="plus" />{cardBusy ? t("makingCard") : t("newCard")}
   </button>;
 
-  return <main className={s.room}>
+  return <main className={s.room} lang={uiLanguage.split("-")[0]}>
     <header className={s.header}>
       <Brand className={s.brand} />
-      <button className={s.library} onClick={() => shelf.current?.showModal()}><Icon name="shelf" />My shelf</button>
-      <a href="#companion" className={s.jump} aria-label="Companion"><Icon name="chat" /></a>
-      <button className={s.primary} disabled={busy} onClick={() => { setShowAdd(true); setError(""); }}>
-        <Icon name="plus" />Add
+      <button className={s.library} onClick={() => shelf.current?.showModal()}><Icon name="shelf" />{t("shelf")}</button>
+      <button className={s.savePlace} onClick={() => { setShowStop(true); setSavedNotice(""); setError(""); }}><Icon name="book" />{t("savePlace")}</button>
+      <LanguagePicker value={uiLanguage} onChange={setUiLanguage} label={t("languageLabel")} />
+      <a href="#companion" className={s.jump} aria-label={t("companion")}><Icon name="chat" /></a>
+      <button className={s.primary} disabled={busy} onClick={() => openAdd("paste")}>
+        <Icon name="plus" />{t("add")}
       </button>
     </header>
 
     <dialog ref={shelf} className={`${s.dialog} ${s.shelf}`} aria-label="My shelf">
-      <header><h2>My shelf</h2><button aria-label="Close" onClick={() => shelf.current?.close()}>×</button></header>
+      <header><h2>{t("shelf")}</h2><button aria-label={t("close")} onClick={() => shelf.current?.close()}>×</button></header>
       <div>
         {library.map(item => <button key={item.id} onClick={() => { shelf.current?.close(); selectReading(item.id); }} aria-current={selected.id === item.id}>
           {item.source === "Panna original"
             ? <span className={s.cover} style={{ backgroundPosition: item.language === "Hindi" ? "50%" : "7%" }} />
             : <span className={s.cover}><Icon name="book" /></span>}
-          <span><strong>{item.title}</strong><small>{item.language} · {completedIds.includes(item.id) ? "Finished" : "To read"}</small></span>
+          <span><strong>{item.title}</strong><small>{item.language} · {completedIds.includes(item.id) ? t("finished") : t("toRead")}</small></span>
         </button>)}
       </div>
-      <p>{completedIds.length} finished · Saved in this browser</p>
+      <p>{completedIds.length} {t("finished")} · {daysThisWeek} {t("readingDays")} · {t("savedHere")}</p>
+      <details className={s.storageNote}><summary>{t("storageSummary")}</summary><p>{t("storageDetail")}</p></details>
     </dialog>
 
     <div className={s.layout}>
       <article className={s.paper}>
+        <section className={s.bookmarkBar} aria-label="Reading habit">
+          <div><small>{t("readingRitual")}</small><strong>{daysThisWeek} {t("daysInWeek")}</strong><span>{bookmark ? `${t("lastSaved")} ${new Date(bookmark.savedAt).toLocaleDateString()} · ${bookmark.externalLocation || (bookmark.page !== undefined && selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${bookmark.page + 1}` : `¶ ${bookmark.paragraph + 1}`)}` : t("readThenSave")}</span>
+            {ready && <div className={s.weekTrail} aria-label="Saved reading days in the last seven days">{lastSevenDays.map(item => <span key={item.key} className={readingDays.includes(item.key) ? s.activeDay : undefined} title={item.key}>{item.label.slice(0, 1)}</span>)}</div>}
+          </div>
+          <div className={s.returnActions}>{bookmark && <button className={s.primary} onClick={continueReading}>{t("continueReading")} →</button>}<button className={s.secondary} disabled={returnBusy} onClick={prepareReturn}>{returnBusy ? t("preparingReturn") : t("returnBrief")}</button>{dueCards.length > 0 && <button className={s.secondary} onClick={() => { setPanel("review"); document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{t("reviewIdeas")} ({dueCards.length})</button>}</div>
+        </section>
+        {returnBrief && <section className={s.returnBrief} aria-label={t("returnBrief")}><small>SARVAM 105B · {t("returnBrief")}</small><p>{returnBrief.recap}</p><div><strong>{t("returnQuestion")}</strong><span>{returnBrief.returnQuestion}</span></div><div><strong>{t("nextSmallStep")}</strong><span>{returnBrief.nextStep}</span></div><footer><span>{t("returnSource")}</span><button className={s.primary} onClick={continueReading}>{t("continueReading")} →</button></footer></section>}
+        {bookmark?.thought && <p className={s.thoughtReminder}>{t("lastThought")} “{bookmark.thought}”</p>}
+        {savedNotice && <p className={s.savedNotice} role="status">{savedNotice}</p>}
+        {selected.pages && <div className={s.pageControls}>
+          <div><strong>{selected.kind === "kindle" ? t("highlight") : t("page")} {currentPage + 1} {t("of")} {pageCount}</strong><span>{pageLocation || (selected.kind === "kindle" ? t("kindleHighlights") : `Sarvam Vision · ${selected.pages.filter(Boolean).length}`)}</span></div>
+          <div><button disabled={currentPage === 0} onClick={() => changePage(currentPage - 1)}>← {t("previous")}</button><button disabled={currentPage >= pageCount - 1} onClick={() => changePage(currentPage + 1)}>{t("next")} →</button></div>
+          {selected.originalType && <div className={s.viewSwitch}><button aria-pressed={!showOriginal} onClick={() => { setShowOriginal(false); setReadTranslated(false); }}>{t("readableText")}</button><button aria-pressed={showOriginal} disabled={originalStatus === "missing"} onClick={() => setShowOriginal(true)}>{t(selected.originalType === "pdf" ? "originalPdf" : "originalImage")}</button></div>}
+          <div className={s.pageActions}><button onClick={() => readTranslated ? setReadTranslated(false) : translateCurrentPage()} disabled={translatingPage}>{translatingPage ? t("translatingPage") : readTranslated ? t("showSourceText") : t("readInLanguage")}</button><button onClick={() => send(prompts.discussion)} disabled={busy}>{t("discussPage")}</button><button onClick={makeCard} disabled={cardBusy}>{t("cardForPage")}</button><button onClick={() => { setShowStop(true); setError(""); }}>{t("savePage")}</button>{selected.kind === "paper" && <button onClick={() => openAdd("paper", selected.id)}>{t("addPaperPage")}</button>}</div>
+        </div>}
+        {selected.originalType && originalStatus === "missing" && <p className={s.savedNotice}>{t("originalUnavailable")}</p>}
+        {selected.kind === "kindle" && <p className={s.savedNotice}>{t("kindleReadTip")}</p>}
+        {selected.originalType && showOriginal && <div id="reading-source" className={s.originalViewer}>
+          {originalUrl ? selected.originalType === "pdf" ? <iframe key={`${selected.id}-${currentPage}`} title={`${selected.title}, ${t("page")} ${currentPage + 1}`} src={`${originalUrl}#page=${currentPage + 1}&toolbar=0`} /> : <img src={originalUrl} alt={`${selected.title}, ${t("page")} ${currentPage + 1}`} /> : <p>{t("loadingOriginal")}</p>}
+          <p>{t("selectLineTip")}</p>
+        </div>}
         {selected.source === "Panna original" && <Image className={s.scene} src="/images/bookshop.webp" alt="A little bookshop on a rainy lane in Old Delhi" width={1800} height={600} unoptimized preload />}
-        <div className={s.story}>
+        {(!selected.originalType || !showOriginal) && <div className={s.story}>
           <div className={s.tools}>
             <span>{selected.source}</span>
-            <span><Icon name="clock" />{Math.max(1, Math.ceil(selected.text.split(/\s+/).length / 180))} min read</span>
+            <span><Icon name="clock" />{Math.max(1, Math.ceil(pageText.split(/\s+/).length / 180))} {t("minRead")}</span>
+            {!selected.pages && <button className={s.readLanguage} disabled={translatingPage} onClick={() => readTranslated ? setReadTranslated(false) : translateCurrentPage()}>{translatingPage ? t("translatingPage") : readTranslated ? t("showSourceText") : t("readInLanguage")}</button>}
             <div>
               <button aria-label="Decrease text size" disabled={scale <= -2} onClick={() => setScale(scale - 1)}>A−</button>
               <button aria-label="Increase text size" disabled={scale >= 3} onClick={() => setScale(scale + 1)}>A+</button>
             </div>
           </div>
-          <div lang={hindi ? "hi" : undefined}>
+          <div lang={readTranslated ? uiLanguage : languages.find(item => item[1] === selected.language)?.[0] === "indic" ? undefined : languages.find(item => item[1] === selected.language)?.[0]}>
             <h1 className={hindi ? "font-deva" : selected.language === "English" ? accent.className : "font-editorial"}>{selected.title}</h1>
-            <div data-language={selected.language} className={`reader-copy ${s.copy}`} style={{fontSize: `calc(${hindi ? "1.18rem" : "1.35rem"} + ${scale * 2}px)`}}>
-              {selected.text.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+            <div data-language={selected.language} className={`reader-copy ${s.copy}`} onMouseUp={captureSelection} onTouchEnd={captureSelection} style={{fontSize: `calc(${hindi ? "1.18rem" : "1.35rem"} + ${scale * 2}px)`}}>
+              {displayText.split(/\n\s*\n/).map((paragraph, index) => <p key={index} id={`reading-paragraph-${index}`} data-reading-paragraph className={!readTranslated && bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p>)}
             </div>
           </div>
           <footer>
-            <button className={finished ? s.secondary : s.primary} onClick={() => setCompletedIds(previous => previous.includes(selected.id) ? previous.filter(id => id !== selected.id) : [...previous, selected.id])}>
-              <Icon name="check" />{finished ? "Mark unread" : "Mark as read"}
+            <button className={finished ? s.secondary : s.primary} onClick={() => { if (!finished) setReadingDays(previous => [...new Set([...previous, localDay(new Date())])].slice(-60)); setCompletedIds(previous => previous.includes(selected.id) ? previous.filter(id => id !== selected.id) : [...previous, selected.id]); }}>
+              <Icon name="check" />{finished ? t("markUnread") : t("markRead")}
             </button>
-            <button onClick={() => send(prompts.discussion)} disabled={busy}><Icon name="chat" />Discuss</button>
+            <button onClick={() => send(prompts.discussion)} disabled={busy}><Icon name="chat" />{t("discuss")}</button>
+            <button onClick={() => { setShowStop(true); setSavedNotice(""); setError(""); }}><Icon name="book" />{t("savePlace")}</button>
           </footer>
-        </div>
+        </div>}
       </article>
 
       <aside id="companion" className={s.companion}>
         <div className={s.heading}>
-          <h2><Icon name="spark" />Companion</h2>
+          <h2><Icon name="spark" />{t("companion")}</h2>
           <SarvamCredit className={s.credit} />
+          <div className={s.sarvamFeatures} aria-label={t("sarvamTools")}>
+            <span>{t("sarvamVision")}</span><span>{t("sarvamSaaras")}</span><span>{t("sarvamMayura")}</span><span>{t("sarvamCoach")}</span><span>{t("sarvamBulbul")}</span>
+          </div>
         </div>
         <div className={s.tabs}>
-          <button aria-pressed={panel === "discuss"} onClick={() => setPanel("discuss")}><Icon name="chat" />Discuss</button>
-          <button aria-pressed={panel === "review"} onClick={() => setPanel("review")}><Icon name="cards" />Cards {selectedCards.length > 0 && `(${selectedCards.length})`}</button>
+          <button aria-pressed={panel === "discuss"} onClick={() => setPanel("discuss")}><Icon name="chat" />{t("discuss")}</button>
+          <button aria-pressed={panel === "review"} onClick={() => setPanel("review")}><Icon name="cards" />{t("cards")} {selectedCards.length > 0 && `(${selectedCards.length})`}</button>
+          <button aria-pressed={panel === "language"} onClick={() => setPanel("language")}><Icon name="spark" />{t("translate")}</button>
+          <button aria-pressed={panel === "trail"} onClick={() => setPanel("trail")}><Icon name="book" />{t("ideaTrail")}</button>
         </div>
         {error && !showAdd && <p role="alert">{error}</p>}
         {panel === "discuss" ? <>
           <div className={s.thread} ref={thread} role="log">
             {!messages.length && <div className={s.welcome}>
-              <h3>Ask <em className={accent.className}>Panna.</em></h3>
-              <button onClick={() => send(prompts.summary)} disabled={busy}>Summarize</button>
-              <button onClick={() => send(prompts.quiz)} disabled={busy}>Quiz me</button>
+              <h3><em className={accent.className}>{t("askPanna")}</em></h3>
+              <button onClick={() => send(prompts.summary)} disabled={busy}>{t("summarize")}</button>
+              <button onClick={() => send(prompts.quiz)} disabled={busy}>{t("quizMe")}</button>
             </div>}
-            {messages.map((message, index) => <p key={index} className={message.role === "user" ? s.user : s.reply}>{message.role === "user" ? shortcutLabels.get(message.content) ?? message.content : message.content}</p>)}
-            {busy && <small>Panna is thinking…</small>}
+            {messages.map((message, index) => <div key={index} className={message.role === "user" ? s.user : s.reply}><p>{message.role === "user" ? (shortcutLabels.get(message.content) === "Summarize" ? t("summarize") : shortcutLabels.get(message.content) === "Quiz me" ? t("quizMe") : shortcutLabels.get(message.content) === "Discuss this page" ? t("discuss") : message.content) : message.content}</p>{message.role === "assistant" && <button className={s.listen} disabled={speakingIndex === index} onClick={() => speakReply(message.content, index)}>{speakingIndex === index ? t("speaking") : `${t("listen")} ↗`}</button>}</div>)}
+            {busy && <small>{t("thinking")}</small>}
           </div>
           <form className={s.compose} onSubmit={event => { event.preventDefault(); send(); }}>
-            <input value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Ask in any language…" aria-label="Ask Panna" />
+            <input value={prompt} onChange={event => setPrompt(event.target.value)} placeholder={t("askAnyLanguage")} aria-label={t("askPanna")} />
+            <button type="button" className={s.mic} disabled={voiceBusy || busy} onClick={() => recordVoice("prompt")} aria-label={recordingTarget === "prompt" ? t("stopRecording") : t("askByVoice")}>{recordingTarget === "prompt" ? t("stopRecording") : voiceBusy ? "…" : "Mic"}</button>
             <button aria-label="Send message" disabled={busy || !prompt.trim()} className={s.primary}><Icon name="send" /></button>
           </form>
-        </> : <>
+          <p className={s.toolCredit}>{t("voiceCredit")}</p>
+        </> : panel === "review" ? <>
           <div className={s.thread}>
             {!selectedCards.length ? <div className={s.welcome}>
-              <h3>Remember <em className={accent.className}>more.</em></h3>
-              <p>Create a card to test your memory.</p>
-            </div> : <small>{dueCards.length} due now</small>}
+              <h3><em className={accent.className}>{t("rememberMore")}</em></h3>
+              <p>{t("createCardTip")}</p>
+            </div> : <small>{dueCards.length} {t("dueNow")}</small>}
             {selectedCards.map(card => <section key={card.id} className={s.card}>
-              <small>{card.dueAt <= Date.now() ? "Ready to review" : `Next review ${new Date(card.dueAt).toLocaleDateString()}`}</small>
-              <h3>{card.question}</h3>
+              <small>{card.dueAt <= Date.now() ? t("readyToReview") : `${t("nextReview")} ${new Date(card.dueAt).toLocaleDateString()}`}</small>
+              <h3>{card.languageCode === uiLanguage ? card.question : cardTranslations[`${uiLanguage}:${card.id}`]?.question || card.question}</h3>
               {revealedCard === card.id ? <>
-                <p>{card.answer}</p>
-                <button onClick={() => reviewCard(card, false)}>Review tomorrow</button>
-                <button className={s.primary} onClick={() => reviewCard(card, true)}>I remembered <Icon name="check" /></button>
-              </> : <button onClick={() => setRevealedCard(card.id)}>Reveal answer →</button>}
+                <p>{card.languageCode === uiLanguage ? card.answer : cardTranslations[`${uiLanguage}:${card.id}`]?.answer || card.answer}</p>
+                <button onClick={() => reviewCard(card, false)}>{t("reviewTomorrow")}</button>
+                <button className={s.primary} onClick={() => reviewCard(card, true)}>{t("remembered")} <Icon name="check" /></button>
+              </> : <button onClick={() => setRevealedCard(card.id)}>{t("revealAnswer")} →</button>}
             </section>)}
           </div>
           {makeButton}
-        </>}
+        </> : panel === "trail" ? <div className={s.languagePanel}>
+          <h3>{t("trailHeading")}</h3><p>{t("trailTip")}</p>
+          <form className={s.trailForm} onSubmit={traceIdea}><input value={trailQuery} onChange={event => setTrailQuery(event.target.value)} maxLength={200} placeholder={t("trailPlaceholder")} aria-label={t("trailPlaceholder")} /><button className={s.primary} disabled={trailBusy || !trailQuery.trim()}>{trailBusy ? t("tracingIdea") : t("traceIdea")}</button></form>
+          {trailResult && <div className={s.trailResult}><p>{trailResult.answer}</p>{trailResult.references.length > 0 && <><strong>{t("seenSources")}</strong><div>{trailResult.references.map(page => <button key={page} onClick={() => { changePage(page - 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{selected.kind === "kindle" ? t("highlight") : t("page")} {page}</button>)}</div></>}</div>}
+          <p className={s.trailBoundary}>{t("trailBoundary")}</p>
+        </div> : <div className={s.languagePanel}>
+          <h3>{t("languageHeading")}</h3>
+          <p>{t("languageTip")}</p>
+          <blockquote>{selectedText || t("selectText")}</blockquote>
+          <label>{t("translateInto")}<select value={translationTarget} onChange={event => { setTranslationTarget(event.target.value); setTranslation(""); }}>{productLanguages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
+          <button className={s.primary} disabled={!selectedText || translationBusy} onClick={translateSelection}>{translationBusy ? t("translating") : t("translateMayura")}</button>
+          {translation && <div className={s.translation}><small>SARVAM MAYURA</small><p>{translation}</p></div>}
+        </div>}
       </aside>
     </div>
 
+    <dialog ref={stopDialog} className={s.dialog} aria-labelledby="stop-heading" onCancel={() => setShowStop(false)}>
+      <header><h2 id="stop-heading">{t("pauseHere")}</h2><button onClick={() => setShowStop(false)} aria-label={t("close")}>×</button></header>
+      <p>{t("pauseTip")}</p>
+      <form onSubmit={saveBookmark}>
+        {selected.kind === "kindle" && <label>{t("currentLocation")} ({t("optional")})<input value={kindleLocation} onChange={event => setKindleLocation(event.target.value)} maxLength={40} placeholder={pageLocation || "Location 123"} /></label>}
+        <label>{t("whatStayed")} <small>{t("optional")}</small><textarea value={thought} onChange={event => setThought(event.target.value)} rows={3} maxLength={500} placeholder={t("thoughtPlaceholder")} /></label>
+        <button type="button" className={s.voiceThought} disabled={voiceBusy} onClick={() => recordVoice("thought")}>{recordingTarget === "thought" ? t("stopRecording") : voiceBusy ? t("transcribing") : t("speakThought")}</button>
+        {error && <p role="alert">{error}</p>}
+        <button className={s.primary}>{t("saveNextTime")} →</button>
+      </form>
+    </dialog>
+
     <dialog ref={dialog} className={s.dialog} aria-labelledby="add-heading" onCancel={event => { if (busy) event.preventDefault(); else { setShowAdd(false); setError(""); } }} onClose={() => setFile(null)}>
-      <header><h2 id="add-heading">Add to shelf</h2><button disabled={busy} onClick={() => { setShowAdd(false); setError(""); }} aria-label="Close">×</button></header>
+      <header><h2 id="add-heading">{paperTargetId ? t("addPaperPage") : t("addToShelf")}</h2><button disabled={busy} onClick={() => { setShowAdd(false); setError(""); }} aria-label={t("close")}>×</button></header>
       <div className={s.tabs}>
-        <button disabled={busy} aria-pressed={addTab === "paste"} onClick={() => {setAddTab("paste"); setError(""); setFile(null);}}>Paste text</button>
-        <button disabled={busy} aria-pressed={addTab === "upload"} onClick={() => {setAddTab("upload"); setError("");}}>Upload</button>
+        <button disabled={busy || Boolean(paperTargetId)} aria-pressed={addTab === "paste"} onClick={() => {setAddTab("paste"); setError(""); setFile(null);}}>{t("pasteText")}</button>
+        <button disabled={busy || Boolean(paperTargetId)} aria-pressed={addTab === "upload"} onClick={() => {setAddTab("upload"); setError(""); setFile(null);}}>{t("upload")}</button>
+        <button disabled={busy || Boolean(paperTargetId)} aria-pressed={addTab === "kindle"} onClick={() => {setAddTab("kindle"); setError(""); setFile(null);}}>{t("kindleHighlights")}</button>
+        <button disabled={busy} aria-pressed={addTab === "paper"} onClick={() => {setAddTab("paper"); setError(""); setFile(null);}}>{t("paperBook")}</button>
       </div>
-      <form onSubmit={addTab === "paste" ? addPasted : importFile}>
-        <label>Title {addTab === "upload" && "(optional)"}<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder={addTab === "paste" ? "What are you reading?" : "Defaults to file name"} /></label>
-        {addTab === "paste" ? <label>Your passage<textarea value={pastedText} onChange={event => setPastedText(event.target.value)} rows={7} maxLength={16000} placeholder="Paste 80–16,000 characters here…" /></label> : <>
-          <label>PDF, PNG or JPG<input key={String(showAdd)} type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={event => setFile(event.target.files?.[0] || null)} /></label>
-          <label>Language<select value={language} onChange={event => setLanguage(event.target.value)}>{languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
-          <p>Sarvam Vision reads your upload. Use a short document under 5 MB.</p>
+      <form onSubmit={addTab === "paste" ? addPasted : addTab === "kindle" ? importKindle : importFile}>
+        {addTab !== "kindle" && !paperTargetId && <label>{t("title")} {addTab === "upload" && `(${t("optional")})`}<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder={addTab === "upload" ? t("fileNamePlaceholder") : t("titlePlaceholder")} /></label>}
+        {addTab === "paste" ? <label>{t("yourPassage")}<textarea value={pastedText} onChange={event => setPastedText(event.target.value)} rows={7} maxLength={16000} placeholder={t("passagePlaceholder")} /></label> : <>
+          <label>{addTab === "kindle" ? t("kindleFile") : addTab === "paper" ? t("photoPage") : "PDF, PNG or JPG"}<input key={`${addTab}-${String(showAdd)}`} type="file" accept={addTab === "kindle" ? ".txt,text/plain" : addTab === "paper" ? ".png,.jpg,.jpeg,image/png,image/jpeg" : ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"} capture={addTab === "paper" ? "environment" : undefined} onChange={event => setFile(event.target.files?.[0] || null)} /></label>
+          {addTab === "paper" && <label>{t("pageNumber")} ({t("optional")})<input type="text" inputMode="numeric" maxLength={12} value={paperPageNumber} onChange={event => setPaperPageNumber(event.target.value)} placeholder="42" /></label>}
+          {addTab !== "kindle" && <label>{t("uploadLanguage")}<select value={language} onChange={event => setLanguage(event.target.value)}>{languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>}
+          <p>{t(addTab === "kindle" ? "kindleImportTip" : addTab === "paper" ? "paperPageTip" : "uploadTip")}</p>
         </>}
         {error && showAdd && <p role="alert">{error}</p>}
-        <button disabled={busy || (addTab === "upload" && !file)} className={s.primary}>{busy ? "Reading…" : "Add →"}</button>
+        <button disabled={busy || (addTab !== "paste" && !file)} className={s.primary}>{busy ? t("adding") : `${t("add")} →`}</button>
         {importStatus && <p role="status">{importStatus}</p>}
       </form>
     </dialog>
