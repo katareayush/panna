@@ -1,4 +1,4 @@
-export const uiCopyVersion = 30;
+export const uiCopyVersion = 32;
 
 export const uiCopy = {
   shelf: "My shelf",
@@ -95,6 +95,17 @@ export const uiCopy = {
   dailyCalendar: "Reading calendar · last 28 days",
   dailyCountNote: "A reading day counts after a short active session or progress through the text.",
   dailyTargetMarker: "Today's target",
+  comebackTitle: "Welcome back. Start small today.",
+  comebackHint: "Your plan is five minutes for this return. Your usual goal will be here when you're ready.",
+  weeklyReport: "Your weekly reading report",
+  weeklyDays: "Reading days",
+  weeklyPrevious: "Previous seven days",
+  weeklySessions: "Sessions",
+  weeklyBooks: "Books opened",
+  listenDaily: "Listen to this plan",
+  stopAudio: "Stop audio",
+  audioSaved: "Listening finished. Your place was saved.",
+  audioUnavailable: "Could not play this reading right now.",
   openingShelf: "Opening your reading place…",
   pickUpThread: "Pick up your reading thread",
   welcomeBack: "Welcome back. One paragraph is enough.",

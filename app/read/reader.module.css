@@ -110,6 +110,10 @@
 .dailyCalendar span { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid #d4bda8; border-radius: 8px; font-size: 11px; }
 .dailyCalendar .activeCalendarDay { background: var(--clay); border-color: var(--clay); color: white; }
 .dailyCalendar p { margin: 10px 0 0; line-height: 1.4; }
+.weeklyReport { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.weeklyReport summary { cursor: pointer; color: var(--clay); }
+.weeklyReport p { margin: 8px 0 0; }
+.weeklyReport b { color: var(--ink); }
 .loadingRitual { margin: 0; color: var(--muted); font-size: 14px; }
 .ritualTop { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
 .ritualText { display: grid; gap: 5px; min-width: 0; }

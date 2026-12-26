@@ -25,6 +25,23 @@ export function readingStreak(days: string[], today: Date): number {
   return streak;
 }
 
+export function daysSinceReading(days: string[], today: Date): number | null {
+  const latest = days.filter(day => /^\d{4}-\d{2}-\d{2}$/.test(day)).sort().at(-1);
+  if (!latest) return null;
+  const [year, month, day] = latest.split("-").map(Number);
+  const elapsed = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(year, month - 1, day);
+  return Math.max(0, Math.round(elapsed / 86_400_000));
+}
+
+export function weeklyReadingReport(days: string[], sessions: ReadingSession[], today: Date) {
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
+  const previousStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 13);
+  const currentDays = days.filter(day => day >= localReadingDay(start) && day <= localReadingDay(today)).length;
+  const previousDays = days.filter(day => day >= localReadingDay(previousStart) && day < localReadingDay(start)).length;
+  const currentSessions = sessions.filter(session => session.endedAt >= start.getTime() && session.endedAt <= today.getTime() && qualifiesReadingDay(session));
+  return { days: currentDays, previousDays, sessions: currentSessions.length, books: new Set(currentSessions.map(session => session.documentId)).size };
+}
+
 export function dailyReadingTarget(document: ReadingDocument, page: number, paragraph: number, minutes: number) {
   const pages = document.pages?.length ? document.pages : [document.text];
   const startPage = Math.max(0, Math.min(page, pages.length - 1));
@@ -47,4 +64,35 @@ export function dailyReadingTarget(document: ReadingDocument, page: number, para
     }
   }
   return { startPage, startParagraph, endPage, endParagraph, sections, words };
+}
+
+export function dailyReadingText(document: ReadingDocument, target: ReturnType<typeof dailyReadingTarget>): string {
+  const pages = document.pages?.length ? document.pages : [document.text];
+  const parts: string[] = [];
+  for (let page = target.startPage; page <= target.endPage; page++) {
+    const paragraphs = (pages[page] || "").split(/\n\s*\n/);
+    const first = page === target.startPage ? target.startParagraph : 0;
+    const last = page === target.endPage ? target.endParagraph : paragraphs.length - 1;
+    parts.push(...paragraphs.slice(first, last + 1).filter(Boolean));
+  }
+  return parts.join("\n\n");
+}
+
+export function audioChunks(text: string, limit = 2400): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const chunks: string[] = [];
+  let current = "";
+  for (const word of words) {
+    if (current && current.length + word.length + 1 > limit) {
+      chunks.push(current);
+      current = "";
+    }
+    if (word.length > limit) {
+      for (let index = 0; index < word.length; index += limit) chunks.push(word.slice(index, index + limit));
+      continue;
+    }
+    current += current ? ` ${word}` : word;
+  }
+  if (current) chunks.push(current);
+  return chunks;
 }

@@ -12,7 +12,7 @@ import { samples } from "../../lib/samples";
 import { deleteOriginal, loadOriginal, saveOriginal } from "../../lib/local-files";
 import { parseKindleClippings } from "../../lib/kindle";
 import { trailExcerpts } from "../../lib/trail-excerpts";
-import { dailyReadingTarget, localReadingDay, qualifiesReadingDay, readingMinutes, readingStreak } from "../../lib/daily-reading";
+import { audioChunks, dailyReadingTarget, dailyReadingText, daysSinceReading, localReadingDay, qualifiesReadingDay, readingMinutes, readingStreak, weeklyReadingReport } from "../../lib/daily-reading";
 import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/ui-copy";
 import { authClient } from "../../lib/auth/client";
 import type { ChatMessage, ReadingBookmark, ReadingDocument, ReadingSession, RecallAttempt, ReviewCard } from "../../lib/types";
@@ -86,6 +86,7 @@ export default function Reader() {
   const [recordingTarget, setRecordingTarget] = useState<"prompt" | "thought" | "curiosity" | "questionAnswer" | "recall" | "practice" | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
+  const [readingAudio, setReadingAudio] = useState(false);
   const [selectedText, setSelectedText] = useState("");
   const [translationTarget, setTranslationTarget] = useState("hi-IN");
   const [translationScript, setTranslationScript] = useState<TranslationScript>("native");
@@ -103,6 +104,7 @@ export default function Reader() {
   const [readTranslated, setReadTranslated] = useState(false);
   const [readingFocus, setReadingFocus] = useState(false);
   const [dailyMode, setDailyMode] = useState(false);
+  const [activeDailyMinutes, setActiveDailyMinutes] = useState<number | null>(null);
   const [translatingPage, setTranslatingPage] = useState(false);
   const [ready, setReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
@@ -141,6 +143,7 @@ export default function Reader() {
   const recordingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playingAudio = useRef<HTMLAudioElement | null>(null);
   const playingAudioUrl = useRef<string | null>(null);
+  const audioToken = useRef(0);
   const thread = useRef<HTMLDivElement>(null);
   const pendingSource = useRef<{ page: number; paragraph: number } | null>(null);
   const cloudReady = useRef(false);
@@ -174,15 +177,15 @@ export default function Reader() {
   const pageTranslation = readTranslated ? translatedPages[translatedPageKey] : undefined;
   const currentPassage = pageText.trim().length >= 80 ? pageText.slice(0, 16000) : pageText.trim() ? (selected.pages || [selected.text]).slice(Math.max(0, currentPage - 1), currentPage + 2).join("\n\n").slice(0, 16000) : "";
   const paragraphs = pageText.split(/\n\s*\n/);
-  const weekStart = new Date();
-  weekStart.setHours(0, 0, 0, 0);
-  weekStart.setDate(weekStart.getDate() - 6);
-  const daysThisWeek = readingDays.filter(value => new Date(`${value}T00:00:00`) >= weekStart).length;
   const today = new Date();
   const todayKey = localReadingDay(today);
   const streak = readingStreak(readingDays, today);
+  const weeklyReport = weeklyReadingReport(readingDays, readingSessions, today);
+  const daysThisWeek = weeklyReport.days;
+  const comeback = (daysSinceReading(readingDays, today) || 0) >= 3;
   const goalMinutes = readingGoals[selected.id] || 5;
-  const dailyTarget = dailyReadingTarget(selected, bookmark?.page ?? currentPage, bookmark?.paragraph ?? 0, goalMinutes);
+  const dailyMinutes = activeDailyMinutes ?? (comeback ? 5 : goalMinutes);
+  const dailyTarget = dailyReadingTarget(selected, bookmark?.page ?? currentPage, bookmark?.paragraph ?? 0, dailyMinutes);
   const monthTrail = Array.from({ length: 28 }, (_, index) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 27 + index);
     return { key: localReadingDay(date), label: date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) };
@@ -417,6 +420,7 @@ export default function Reader() {
   }, [currentPage, showOriginal, selected.id]);
 
   useEffect(() => () => {
+    audioToken.current++;
     if (recordingTimer.current) clearTimeout(recordingTimer.current);
     if (recorder.current?.state === "recording") { recorder.current.onstop = null; recorder.current.stop(); }
     recorder.current?.stream.getTracks().forEach(track => track.stop());
@@ -425,9 +429,11 @@ export default function Reader() {
   }, []);
 
   function selectReading(id: string) {
+    stopAudio();
     activeSession.current = null;
     setReadingFocus(false);
     setDailyMode(false);
+    setActiveDailyMinutes(null);
     setThought(""); setCuriosity(""); setQuestionAnswer("");
     setPracticeAnswer("");
     setSelectedId(id);
@@ -457,8 +463,8 @@ export default function Reader() {
     }
   }
 
-  function startDailyReading(minutes = goalMinutes) {
-    if (minutes !== goalMinutes) setReadingGoals(previous => ({ ...previous, [selected.id]: minutes }));
+  function startDailyReading(minutes = dailyMinutes) {
+    setActiveDailyMinutes(minutes);
     setDailyMode(true);
     continueReading();
   }
@@ -595,21 +601,80 @@ export default function Reader() {
     } catch { setError("Microphone access was unavailable. You can type instead."); }
   }
 
+  function stopAudio() {
+    audioToken.current++;
+    playingAudio.current?.pause();
+    playingAudio.current = null;
+    if (playingAudioUrl.current) URL.revokeObjectURL(playingAudioUrl.current);
+    playingAudioUrl.current = null;
+    setSpeakingIndex(null);
+    setReadingAudio(false);
+  }
+
   async function speakReply(content: string, index: number) {
-    if (playingAudio.current) { playingAudio.current.pause(); playingAudio.current = null; setSpeakingIndex(null); }
-    if (playingAudioUrl.current) { URL.revokeObjectURL(playingAudioUrl.current); playingAudioUrl.current = null; }
+    stopAudio();
+    const token = audioToken.current;
     setSpeakingIndex(index);
     try {
       const response = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: content.slice(0, 2500) }) });
       if (!response.ok) throw new Error("Could not play this reply.");
       const url = URL.createObjectURL(await response.blob());
+      if (token !== audioToken.current) { URL.revokeObjectURL(url); return; }
       playingAudioUrl.current = url;
       const player = new Audio(url);
       playingAudio.current = player;
-      player.onended = () => { URL.revokeObjectURL(url); playingAudioUrl.current = null; playingAudio.current = null; setSpeakingIndex(null); };
-      player.onerror = () => { URL.revokeObjectURL(url); playingAudioUrl.current = null; playingAudio.current = null; setSpeakingIndex(null); };
+      player.onended = () => { if (token === audioToken.current) stopAudio(); };
+      player.onerror = () => { if (token === audioToken.current) stopAudio(); };
       await player.play();
-    } catch { setSpeakingIndex(null); setError("Could not play this reply right now."); }
+    } catch { if (token === audioToken.current) { stopAudio(); setError("Could not play this reply right now."); } }
+  }
+
+  async function listenDaily() {
+    if (readingAudio) { stopAudio(); return; }
+    const target = dailyTarget;
+    const text = dailyReadingText(selected, target);
+    const chunks = audioChunks(text);
+    if (!chunks.length) { setError(t("audioUnavailable")); return; }
+    stopAudio();
+    const token = audioToken.current;
+    const documentId = selected.id;
+    setReadingAudio(true);
+    setError("");
+    let listenedMs = 0;
+    try {
+      for (const chunk of chunks) {
+        const response = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: chunk }) });
+        if (!response.ok) throw new Error("Could not read this passage aloud.");
+        const url = URL.createObjectURL(await response.blob());
+        if (token !== audioToken.current) { URL.revokeObjectURL(url); return; }
+        playingAudioUrl.current = url;
+        const player = new Audio(url);
+        playingAudio.current = player;
+        const playedAt = Date.now();
+        await new Promise<void>((resolve, reject) => {
+          player.onended = () => { listenedMs += Number.isFinite(player.duration) ? player.duration * 1000 : Date.now() - playedAt; resolve(); };
+          player.onpause = () => { if (token !== audioToken.current) resolve(); };
+          player.onerror = () => reject(new Error("Audio playback failed."));
+          void player.play().catch(reject);
+        });
+        if (token !== audioToken.current) return;
+        URL.revokeObjectURL(url);
+        playingAudioUrl.current = null;
+        playingAudio.current = null;
+      }
+      if (token !== audioToken.current) return;
+      const endedAt = Date.now();
+      const session: ReadingSession = { documentId, startedAt: endedAt - listenedMs, endedAt, startPage: target.startPage, startParagraph: target.startParagraph, endPage: target.endPage, endParagraph: target.endParagraph };
+      setReadingSessions(previous => [...previous, session].slice(-240));
+      setBookmarks(previous => ({ ...previous, [documentId]: { page: target.endPage, paragraph: target.endParagraph, thought: "", savedAt: endedAt } }));
+      setPageByDoc(previous => ({ ...previous, [documentId]: target.endPage }));
+      if (qualifiesReadingDay(session)) setReadingDays(previous => [...new Set([...previous, localReadingDay(new Date(endedAt))])].sort().slice(-365));
+      activeSession.current = null;
+      setDailyMode(false);
+      setActiveDailyMinutes(null);
+      setSavedNotice(t("audioSaved"));
+      stopAudio();
+    } catch { if (token === audioToken.current) { stopAudio(); setError(t("audioUnavailable")); } }
   }
 
   function captureSelection() {
@@ -665,6 +730,7 @@ export default function Reader() {
     setShowStop(false);
     setReadingFocus(false);
     setDailyMode(false);
+    setActiveDailyMinutes(null);
     setThought(""); setCuriosity(""); setQuestionAnswer(""); setKindleLocation("");
     setSavedNotice(nextQuestion ? t("threadSaved") : t("sessionSaved"));
     if (!note) return;
@@ -885,10 +951,12 @@ export default function Reader() {
         <section className={s.bookmarkBar} aria-label="Reading habit">
           {ready ? <>
           <div className={s.dailyPanel}>
-            <div className={s.dailyHeading}><small>{t("pannaDaily")}</small><strong>{readingDays.includes(todayKey) ? t("dailyDone") : t("dailyReady")}</strong></div>
-            <p><b>{goalMinutes} {t("minutes")}</b> · {t("dailyThrough")} {selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${dailyTarget.endPage + 1}, ` : ""}{t("dailyParagraph")} {dailyTarget.endParagraph + 1}</p>
-            <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{t("dailyStart")} →</button>{goalMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}</div>
+            <div className={s.dailyHeading}><small>{t("pannaDaily")}</small><strong>{readingDays.includes(todayKey) ? t("dailyDone") : comeback ? t("comebackTitle") : t("dailyReady")}</strong></div>
+            {comeback && <p>{t("comebackHint")}</p>}
+            <p><b>{dailyMinutes} {t("minutes")}</b> · {t("dailyThrough")} {selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${dailyTarget.endPage + 1}, ` : ""}{t("dailyParagraph")} {dailyTarget.endParagraph + 1}</p>
+            <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{t("dailyStart")} →</button>{dailyMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}<button type="button" className={s.secondary} onClick={() => void listenDaily()}>{readingAudio ? t("stopAudio") : t("listenDaily")}</button></div>
             <div className={s.dailyStats}><span><b>{daysThisWeek}/7</b> {t("readingDays")}</span><span><b>{streak}</b> {t("dailyStreak")}</span></div>
+            <details className={s.weeklyReport}><summary>{t("weeklyReport")}</summary><p>{t("weeklyDays")}: <b>{weeklyReport.days}/7</b> · {t("weeklyPrevious")}: {weeklyReport.previousDays}/7</p><p>{t("weeklySessions")}: {weeklyReport.sessions} · {t("weeklyBooks")}: {weeklyReport.books}</p></details>
             <details className={s.dailyCalendar}><summary>{t("dailyCalendar")}</summary><div>{monthTrail.map(item => <span key={item.key} className={readingDays.includes(item.key) ? s.activeCalendarDay : undefined} title={item.label} aria-label={`${item.label}: ${readingDays.includes(item.key) ? "read" : "not recorded"}`}>{Number(item.key.slice(-2))}</span>)}</div><p>{t("dailyCountNote")}</p></details>
           </div>
           <div className={s.ritualTop}>
