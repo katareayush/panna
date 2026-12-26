@@ -8,7 +8,7 @@ Live app: [panna.katareayush.com](https://panna.katareayush.com).
 
 - Illustrated landing page with a multilingual sample conversation.
 - Reading room with original Hindi and English sample stories.
-- Add a passage by pasting text or importing a PDF, PNG, or JPG. Sarvam Vision extracts page-level text; the reader keeps the original file and offers a page-aware PDF view.
+- Add a passage by pasting text or importing a TXT, PDF, PNG, or JPG. Long text blocks are split into manageable reading sections; TXT files become reading pages. Sarvam Vision extracts page-level text from PDFs and images; the reader keeps those original files and offers a page-aware PDF view.
 - Discuss a passage through Sarvam 105B Conversations. Replies can follow Hindi, English, Hinglish, and other Indian languages.
 - Generate recall cards through Sarvam 105B and schedule reviews after a correct or missed answer.
 - Record short chat questions with Saaras v4 speech to text. Dictate turns spoken thoughts and recall answers into editable text, including code mixed speech. Hear companion replies with Bulbul v4 Flash.
@@ -19,6 +19,8 @@ Live app: [panna.katareayush.com](https://panna.katareayush.com).
 - Resume at the saved place with one tap in a focused reading view, even if you only want to read a paragraph. Open the companion when needed. At the end, optionally leave a spoken or typed question for your future self; Panna brings it back on your next visit. Saved sessions stay with your shelf across devices and account merges. Time goals are optional.
 - Revisit earlier thoughts and questions from the same book. After saving a session, optionally answer one page-grounded question by voice or text; Sarvam 105B responds with a concise observation tied to the passage. These explanations stay with the reading thread.
 - Carry a question into the next session and answer it when you pause again. The earlier question, your answer, and optional explanation feedback remain visible in the book's reading history.
+- Open Panna Daily for a 5, 10, or 15-minute target from your saved place. Its calendar, streak, and weekly report focus on reading days. After a break, the daily target becomes five minutes without replacing your usual goal. Listen to the prepared segment and save the reached place when playback finishes.
+- Signed-in readers can opt into email reminders at a chosen hour or an hour suggested from their reading history. Panna skips reminders on days already read. The optional habit coach uses a reader's stated obstacle and recent reading days to suggest a small next action and goal.
 - Import Kindle highlights and notes from a user-provided `My Clippings.txt` file. Panna groups them by book and keeps their Kindle locations. It does not access purchased Kindle books or sync the live Kindle reading position.
 - Photograph a paper-book page with a phone camera and read it through Sarvam Vision. Add further pages to the same book.
 - Generate a short, spoiler-safe return brief from the saved page and thought using Sarvam 105B; Mayura renders it in the chosen language.
@@ -41,6 +43,8 @@ Requires Node.js 24 or later.
 4. Run `npm run dev -- --port 3001`, then open `http://localhost:3001`.
 
 Run `npm run sarvam:check` for one Sarvam API call, `npm run typecheck` for strict TypeScript checks, `npm test` for local checks, and `npm run build` for the production build.
+
+Email reminders additionally require `RESEND_API_KEY`, `PANNA_REMINDER_FROM`, and an hourly call to the protected delivery route. See [deployment instructions](docs/deployment.md#reading-reminders). Without them, the reminder preference is saved but no email is sent.
 
 Uploaded files are sent to Sarvam Vision for parsing. A signed, HTTP-only browser cookie identifies a guest shelf. Existing browser-saved reading state migrates to Neon when that browser first loads its shelf. Creating an account links that guest shelf to the Neon Auth user, including access to its private original files. Signing in elsewhere restores the same shelf. Guest shelves without an account still cannot be recovered after their browser cookie is cleared.
 

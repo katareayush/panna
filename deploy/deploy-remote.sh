@@ -48,4 +48,16 @@ if [[ "$healthy" != true ]]; then
   exit 1
 fi
 
+if [[ -f deploy/panna-reminders.service && -f deploy/panna-reminders.timer ]]; then
+  if sudo -n grep -Eq '^RESEND_API_KEY=.+$' /etc/panna/panna.env &&
+     sudo -n grep -Eq '^PANNA_REMINDER_FROM=.+$' /etc/panna/panna.env; then
+    sudo -n install -m 644 deploy/panna-reminders.service /etc/systemd/system/panna-reminders.service
+    sudo -n install -m 644 deploy/panna-reminders.timer /etc/systemd/system/panna-reminders.timer
+    sudo -n systemctl daemon-reload
+    sudo -n systemctl enable --now panna-reminders.timer
+  else
+    echo 'Reminder timer skipped: Resend delivery is not configured.'
+  fi
+fi
+
 echo "Deployed ${release}; previous container is ${previous}."

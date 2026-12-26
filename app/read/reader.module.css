@@ -114,6 +114,21 @@
 .weeklyReport summary { cursor: pointer; color: var(--clay); }
 .weeklyReport p { margin: 8px 0 0; }
 .weeklyReport b { color: var(--ink); }
+.reminderSettings { color: var(--muted); font-size: 12px; }
+.reminderSettings summary { cursor: pointer; color: var(--clay); }
+.reminderSettings label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.reminderSettings input { accent-color: var(--clay); }
+.reminderSettings select { padding: 5px 8px; border: 1px solid #d4bda8; border-radius: 7px; background: white; }
+.reminderSettings small { letter-spacing: normal; font-weight: 400; color: var(--muted); }
+.reminderSettings p { margin: 10px 0 0; line-height: 1.45; }
+.reminderSettings a { display: inline; color: var(--clay); text-decoration: underline; }
+.habitCoach { color: var(--muted); font-size: 12px; }
+.habitCoach summary { cursor: pointer; color: var(--clay); }
+.habitCoach label { display: grid; gap: 6px; margin-top: 10px; }
+.habitCoach select { width: fit-content; max-width: 100%; padding: 7px 9px; border: 1px solid #d4bda8; border-radius: 7px; background: white; }
+.habitCoach button { margin-top: 10px; padding: 8px 10px; }
+.habitCoach > div { margin-top: 12px; padding: 10px; border-radius: 8px; background: #f5e9d9; }
+.habitCoach p { margin: 0 0 8px; line-height: 1.5; }
 .loadingRitual { margin: 0; color: var(--muted); font-size: 14px; }
 .ritualTop { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
 .ritualText { display: grid; gap: 5px; min-width: 0; }

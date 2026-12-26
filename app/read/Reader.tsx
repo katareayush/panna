@@ -12,16 +12,17 @@ import { samples } from "../../lib/samples";
 import { deleteOriginal, loadOriginal, saveOriginal } from "../../lib/local-files";
 import { parseKindleClippings } from "../../lib/kindle";
 import { trailExcerpts } from "../../lib/trail-excerpts";
-import { audioChunks, dailyReadingTarget, dailyReadingText, daysSinceReading, localReadingDay, qualifiesReadingDay, readingMinutes, readingStreak, weeklyReadingReport } from "../../lib/daily-reading";
+import { audioChunks, dailyReadingTarget, dailyReadingText, daysSinceReading, localReadingDay, qualifiesReadingDay, readingMinutes, readingPagesFromText, readingStreak, segmentReadingText, verifiedReadingDays, weeklyReadingReport } from "../../lib/daily-reading";
+import { suggestedReminderHour } from "../../lib/reminders";
 import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/ui-copy";
 import { authClient } from "../../lib/auth/client";
-import type { ChatMessage, ReadingBookmark, ReadingDocument, ReadingSession, RecallAttempt, ReviewCard } from "../../lib/types";
+import type { ChatMessage, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "../../lib/types";
 
 const storageKey = "panna:reader:v1";
 const day = 24 * 60 * 60 * 1000;
 type TranslationScript = "native" | "roman";
 type PageTranslation = { paragraphs: string[]; translation: string };
-type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; readingSessions?: ReadingSession[]; pageByDoc?: Record<string, number>; readingGoals?: Record<string, number>; recallAttempts?: RecallAttempt[]; uiLanguage?: string };
+type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; readingDayVersion?: number; readingSessions?: ReadingSession[]; pageByDoc?: Record<string, number>; readingGoals?: Record<string, number>; reminder?: ReadingReminder; habitObstacle?: string; recallAttempts?: RecallAttempt[]; uiLanguage?: string };
 const languages = [
   ["indic", "Auto detect"], ["hi-IN", "Hindi"], ["en-IN", "English"], ["ta-IN", "Tamil"],
   ["te-IN", "Telugu"], ["bn-IN", "Bengali"], ["mr-IN", "Marathi"], ["gu-IN", "Gujarati"],
@@ -70,6 +71,12 @@ export default function Reader() {
   const [readingDays, setReadingDays] = useState<string[]>([]);
   const [readingSessions, setReadingSessions] = useState<ReadingSession[]>([]);
   const [readingGoals, setReadingGoals] = useState<Record<string, number>>({});
+  const [reminder, setReminder] = useState<ReadingReminder | undefined>();
+  const [browserTimeZone, setBrowserTimeZone] = useState("UTC");
+  const [remindersAvailable, setRemindersAvailable] = useState(false);
+  const [habitObstacle, setHabitObstacle] = useState("");
+  const [coachAdvice, setCoachAdvice] = useState<{ message: string; nextAction: string; goalMinutes: number } | null>(null);
+  const [coachBusy, setCoachBusy] = useState(false);
   const [recallAttempts, setRecallAttempts] = useState<RecallAttempt[]>([]);
   const [recallOpen, setRecallOpen] = useState(false);
   const [resumedBookmarkAt, setResumedBookmarkAt] = useState<number | null>(null);
@@ -181,6 +188,8 @@ export default function Reader() {
   const todayKey = localReadingDay(today);
   const streak = readingStreak(readingDays, today);
   const weeklyReport = weeklyReadingReport(readingDays, readingSessions, today);
+  const reminderZone = reminder?.timeZone || browserTimeZone;
+  const reminderSuggestion = suggestedReminderHour(readingSessions, reminderZone);
   const daysThisWeek = weeklyReport.days;
   const comeback = (daysSinceReading(readingDays, today) || 0) >= 3;
   const goalMinutes = readingGoals[selected.id] || 5;
@@ -206,8 +215,9 @@ export default function Reader() {
       try {
         const response = await fetch("/api/library", { cache: "no-store" });
         if (!response.ok) throw new Error("Library unavailable");
-        const remote = await response.json() as { state?: StoredShelf | null; account?: { name: string; email: string } | null; allowLocalMigration?: boolean; guestShelf?: { books: number; cards: number; savedPlaces: number; progress: number; conversations: number } | null };
+        const remote = await response.json() as { state?: StoredShelf | null; account?: { name: string; email: string } | null; allowLocalMigration?: boolean; remindersAvailable?: boolean; guestShelf?: { books: number; cards: number; savedPlaces: number; progress: number; conversations: number } | null };
         if (remote.account) setAccount(remote.account);
+        setRemindersAvailable(Boolean(remote.remindersAvailable));
         if (remote.guestShelf) setGuestShelf(remote.guestShelf);
         if (remote.state && Array.isArray(remote.state.custom)) stored = remote.state;
         else if (remote.account && !remote.allowLocalMigration) stored = {};
@@ -221,9 +231,11 @@ export default function Reader() {
       if (stored.messagesByDoc && typeof stored.messagesByDoc === "object") setMessagesByDoc(stored.messagesByDoc);
       if (Array.isArray(stored.completedIds)) setCompletedIds(stored.completedIds);
       if (stored.bookmarks && typeof stored.bookmarks === "object") setBookmarks(stored.bookmarks);
-      if (Array.isArray(stored.readingDays)) setReadingDays(stored.readingDays);
+      setReadingDays(verifiedReadingDays(Array.isArray(stored.readingDays) ? stored.readingDays : [], Array.isArray(stored.readingSessions) ? stored.readingSessions : [], stored.readingDayVersion));
       if (Array.isArray(stored.readingSessions)) setReadingSessions(stored.readingSessions.filter((session): session is ReadingSession => Boolean(session && typeof session.documentId === "string" && typeof session.startedAt === "number" && typeof session.endedAt === "number" && typeof session.startPage === "number" && typeof session.endPage === "number")));
       if (stored.readingGoals && typeof stored.readingGoals === "object") setReadingGoals(stored.readingGoals);
+      if (stored.reminder && typeof stored.reminder === "object") setReminder(stored.reminder);
+      if (typeof stored.habitObstacle === "string") setHabitObstacle(stored.habitObstacle);
       if (Array.isArray(stored.recallAttempts)) setRecallAttempts(stored.recallAttempts.filter((attempt): attempt is RecallAttempt => Boolean(attempt && typeof attempt.documentId === "string" && typeof attempt.bookmarkSavedAt === "number" && typeof attempt.answeredAt === "number" && typeof attempt.answer === "string")));
       if (stored.pageByDoc && typeof stored.pageByDoc === "object") setPageByDoc(stored.pageByDoc);
       const preferred = localStorage.getItem("panna:language") || stored.uiLanguage;
@@ -234,9 +246,11 @@ export default function Reader() {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => { setBrowserTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"); }, []);
+
   useEffect(() => {
     if (!ready) return;
-    const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingSessions, pageByDoc, readingGoals, recallAttempts, uiLanguage };
+    const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingDayVersion: 2, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage };
     const serialized = JSON.stringify(snapshot);
     try { localStorage.setItem(storageKey, serialized); localStorage.setItem("panna:language", uiLanguage); }
     catch { setError("This browser could not save your reading. Try a smaller passage."); }
@@ -253,7 +267,7 @@ export default function Reader() {
       }).catch(() => { setSyncStatus("error"); });
     }, 600);
     return () => clearTimeout(timer);
-  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingSessions, pageByDoc, readingGoals, recallAttempts, uiLanguage]);
+  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage]);
 
   useEffect(() => {
     if (uiLanguage === "en-IN") { setLocalizedCopy({}); return; }
@@ -469,6 +483,20 @@ export default function Reader() {
     continueReading();
   }
 
+  async function askHabitCoach() {
+    if (!habitObstacle || coachBusy) return;
+    setCoachBusy(true);
+    setCoachAdvice(null);
+    setError("");
+    try {
+      const response = await fetch("/api/habit-coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ obstacle: habitObstacle, goalMinutes, daysThisWeek: weeklyReport.days, previousDays: weeklyReport.previousDays, bookTitle: selected.title, language: uiLanguage }) });
+      const result = await response.json() as { message?: string; nextAction?: string; goalMinutes?: number; error?: string };
+      if (!response.ok || !result.message || !result.nextAction || !result.goalMinutes) throw new Error(result.error || t("coachUnavailable"));
+      setCoachAdvice({ message: result.message, nextAction: result.nextAction, goalMinutes: result.goalMinutes });
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t("coachUnavailable")); }
+    finally { setCoachBusy(false); }
+  }
+
   function openSource(page: number | undefined, paragraph: number | undefined) {
     const targetPage = Math.max(0, Math.min(page ?? 0, pageCount - 1));
     pendingSource.current = { page: targetPage, paragraph: Math.max(0, paragraph ?? 0) };
@@ -664,7 +692,7 @@ export default function Reader() {
       }
       if (token !== audioToken.current) return;
       const endedAt = Date.now();
-      const session: ReadingSession = { documentId, startedAt: endedAt - listenedMs, endedAt, startPage: target.startPage, startParagraph: target.startParagraph, endPage: target.endPage, endParagraph: target.endParagraph };
+      const session: ReadingSession = { documentId, dayKey: localReadingDay(new Date(endedAt)), startedAt: endedAt - listenedMs, endedAt, startPage: target.startPage, startParagraph: target.startParagraph, endPage: target.endPage, endParagraph: target.endParagraph };
       setReadingSessions(previous => [...previous, session].slice(-240));
       setBookmarks(previous => ({ ...previous, [documentId]: { page: target.endPage, paragraph: target.endParagraph, thought: "", savedAt: endedAt } }));
       setPageByDoc(previous => ({ ...previous, [documentId]: target.endPage }));
@@ -722,7 +750,7 @@ export default function Reader() {
     const started = activeSession.current?.documentId === documentId ? activeSession.current : { documentId, startedAt: finishedAt, page: currentPage, paragraph };
     const nearbyPassage = paragraphs.slice(Math.max(0, paragraph - 1), paragraph + 2).join("\n\n");
     setBookmarks(previous => ({ ...previous, [documentId]: { page: currentPage, externalLocation: selected.kind === "kindle" ? kindleLocation.trim().slice(0, 40) || pageLocation : undefined, paragraph, thought: note, curiosity: nextQuestion, sourceExcerpt: paragraphs[paragraph]?.trim().slice(0, 320), savedAt: finishedAt } }));
-    const session: ReadingSession = { documentId, startedAt: started.startedAt, endedAt: finishedAt, startPage: started.page, startParagraph: started.paragraph, endPage: currentPage, endParagraph: paragraph, thought: note, curiosity: nextQuestion, answeredQuestion: answerToLastQuestion ? bookmark?.curiosity : undefined, questionAnswer: answerToLastQuestion || undefined, sourceExcerpt: (nearbyPassage.length >= 80 ? nearbyPassage : currentPassage).slice(0, 4000) };
+    const session: ReadingSession = { documentId, dayKey: localReadingDay(new Date(finishedAt)), startedAt: started.startedAt, endedAt: finishedAt, startPage: started.page, startParagraph: started.paragraph, endPage: currentPage, endParagraph: paragraph, thought: note, curiosity: nextQuestion, answeredQuestion: answerToLastQuestion ? bookmark?.curiosity : undefined, questionAnswer: answerToLastQuestion || undefined, sourceExcerpt: (nearbyPassage.length >= 80 ? nearbyPassage : currentPassage).slice(0, 4000) };
     setReadingSessions(previous => [...previous, session].slice(-240));
     if (activeSession.current?.documentId === documentId && qualifiesReadingDay(session)) setReadingDays(previous => [...new Set([...previous, localReadingDay(new Date(finishedAt))])].sort().slice(-365));
     activeSession.current = null;
@@ -808,7 +836,7 @@ export default function Reader() {
     event.preventDefault();
     const text = pastedText.trim();
     if (text.length < 80 || text.length > 16000 || !title.trim()) { setError("Add a title and 80–16,000 characters of text."); return; }
-    addDocument({ id: crypto.randomUUID(), title: title.trim().slice(0, 100), author: "From your shelf", language: "Your text", source: "Pasted", text });
+    addDocument({ id: crypto.randomUUID(), title: title.trim().slice(0, 100), author: "From your shelf", language: "Your text", source: "Pasted", text: segmentReadingText(text) });
   }
 
   async function importFile(event: FormEvent<HTMLFormElement>) {
@@ -818,6 +846,14 @@ export default function Reader() {
     if (addTab === "paper" && paperTargetId && (custom.find(item => item.id === paperTargetId)?.pages?.length || 0) >= 20) { setError("This paper book has reached the 20-page photo limit."); return; }
     setBusy(true); setError(""); setImportStatus("Sending page to Sarvam Vision…");
     try {
+      if (addTab === "upload" && (file.type === "text/plain" || file.name.toLowerCase().endsWith(".txt"))) {
+        if (file.size > 500_000) throw new Error(t("textFileLimit"));
+        const text = (await file.text()).trim();
+        if (text.length < 80 || text.length > 120_000) throw new Error(t("textFileLimit"));
+        const pages = readingPagesFromText(text);
+        addDocument({ id: crypto.randomUUID(), title: (title.trim() || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: "From your shelf", language: "Your text", source: "Text file", text: pages.join("\n\n"), pages, pageCount: pages.length });
+        return;
+      }
       const form = new FormData(); form.set("file", file); form.set("language", language);
       const started = await fetch("/api/import", { method: "POST", body: form });
       const start = await started.json() as { token?: string; error?: string };
@@ -833,7 +869,7 @@ export default function Reader() {
           if (addTab === "paper") {
             const existing = custom.find(item => item.id === paperTargetId);
             const pageIndex = existing?.pages?.length || 0;
-            const scannedText = result.text.slice(0, 16000);
+            const scannedText = segmentReadingText(result.text.slice(0, 16000));
             try { await storeOriginal(`${id}:page:${pageIndex}`, file); }
             catch { setError("The photo could not be saved. The extracted text is still available."); }
             const location = paperPageNumber.trim() ? `${t("page")} ${paperPageNumber.trim()}` : `${t("page")} ${pageIndex + 1}`;
@@ -851,7 +887,8 @@ export default function Reader() {
           let originalType: "pdf" | "image" | undefined;
           try { await storeOriginal(id, file); originalType = file.type === "application/pdf" ? "pdf" : "image"; }
           catch { setError("The original file could not be saved. The extracted text is still available."); }
-          addDocument({ id, title: (title.trim() || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: "From your shelf", language: languages.find(item => item[0] === language)?.[1] || "Your text", source: `Sarvam Vision · ${result.pages || 1} page${result.pages === 1 ? "" : "s"}`, text: result.text, pages: result.pageTexts, pageCount: result.pages, originalType });
+          const pages = result.pageTexts?.map(page => segmentReadingText(page));
+          addDocument({ id, title: (title.trim() || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: "From your shelf", language: languages.find(item => item[0] === language)?.[1] || "Your text", source: `Sarvam Vision · ${result.pages || 1} page${result.pages === 1 ? "" : "s"}`, text: pages?.join("\n\n") || segmentReadingText(result.text), pages, pageCount: result.pages, originalType });
           setShowOriginal(Boolean(originalType));
           if (result.truncated) setError("Only the first part of this document was added. Try a shorter file for discussion.");
           return;
@@ -957,6 +994,8 @@ export default function Reader() {
             <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{t("dailyStart")} →</button>{dailyMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}<button type="button" className={s.secondary} onClick={() => void listenDaily()}>{readingAudio ? t("stopAudio") : t("listenDaily")}</button></div>
             <div className={s.dailyStats}><span><b>{daysThisWeek}/7</b> {t("readingDays")}</span><span><b>{streak}</b> {t("dailyStreak")}</span></div>
             <details className={s.weeklyReport}><summary>{t("weeklyReport")}</summary><p>{t("weeklyDays")}: <b>{weeklyReport.days}/7</b> · {t("weeklyPrevious")}: {weeklyReport.previousDays}/7</p><p>{t("weeklySessions")}: {weeklyReport.sessions} · {t("weeklyBooks")}: {weeklyReport.books}</p></details>
+            <details className={s.reminderSettings}><summary>{t("reminderSettings")}</summary>{account ? <><label><input type="checkbox" checked={Boolean(reminder?.enabled)} onChange={event => setReminder({ enabled: event.target.checked, timeZone: browserTimeZone, hour: reminder?.hour ?? null })} />{t("reminderOptIn")}</label>{reminder?.enabled && <label>{t("reminderTime")}<select value={reminder.hour ?? "auto"} onChange={event => setReminder(previous => ({ enabled: true, timeZone: previous?.timeZone || browserTimeZone, hour: event.target.value === "auto" ? null : Number(event.target.value) }))}><option value="auto">{t("reminderSuggested")} · {new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, reminderSuggestion))}</option>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, hour))}</option>)}</select><small>{reminderZone}</small></label>}{!remindersAvailable && <p>{t("reminderSetupPending")}</p>}</> : <p>{t("reminderSignIn")} <a href="/auth">{t("accountAction")}</a></p>}</details>
+            <details className={s.habitCoach}><summary>{t("habitCoach")}</summary><label>{t("habitObstacle")}<select value={habitObstacle} onChange={event => { setHabitObstacle(event.target.value); setCoachAdvice(null); }}><option value="">{t("habitChoose")}</option><option value="forget">{t("habitForget")}</option><option value="time">{t("habitTime")}</option><option value="overwhelmed">{t("habitOverwhelmed")}</option><option value="interest">{t("habitInterest")}</option></select></label><button type="button" className={s.secondary} disabled={!habitObstacle || coachBusy} onClick={() => void askHabitCoach()}>{coachBusy ? t("thinking") : t("habitAsk")}</button>{coachAdvice && <div><p>{coachAdvice.message}</p><p><b>{t("habitNext")}</b> {coachAdvice.nextAction}</p><button type="button" className={s.secondary} onClick={() => { setReadingGoals(previous => ({ ...previous, [selected.id]: coachAdvice.goalMinutes })); setCoachAdvice(null); }}>{t("habitUseGoal")} · {coachAdvice.goalMinutes} {t("minutes")}</button></div>}</details>
             <details className={s.dailyCalendar}><summary>{t("dailyCalendar")}</summary><div>{monthTrail.map(item => <span key={item.key} className={readingDays.includes(item.key) ? s.activeCalendarDay : undefined} title={item.label} aria-label={`${item.label}: ${readingDays.includes(item.key) ? "read" : "not recorded"}`}>{Number(item.key.slice(-2))}</span>)}</div><p>{t("dailyCountNote")}</p></details>
           </div>
           <div className={s.ritualTop}>
@@ -1136,7 +1175,7 @@ export default function Reader() {
       <form onSubmit={addTab === "paste" ? addPasted : addTab === "kindle" ? importKindle : importFile}>
         {addTab !== "kindle" && !paperTargetId && <label>{t("title")} {addTab === "upload" && `(${t("optional")})`}<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder={addTab === "upload" ? t("fileNamePlaceholder") : t("titlePlaceholder")} /></label>}
         {addTab === "paste" ? <label>{t("yourPassage")}<textarea value={pastedText} onChange={event => setPastedText(event.target.value)} rows={7} maxLength={16000} placeholder={t("passagePlaceholder")} /></label> : <>
-          <label>{addTab === "kindle" ? t("kindleFile") : addTab === "paper" ? t("photoPage") : "PDF, PNG or JPG"}<input key={`${addTab}-${String(showAdd)}`} type="file" accept={addTab === "kindle" ? ".txt,text/plain" : addTab === "paper" ? ".png,.jpg,.jpeg,image/png,image/jpeg" : ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"} capture={addTab === "paper" ? "environment" : undefined} onChange={event => setFile(event.target.files?.[0] || null)} /></label>
+          <label>{addTab === "kindle" ? t("kindleFile") : addTab === "paper" ? t("photoPage") : "PDF, PNG, JPG or TXT"}<input key={`${addTab}-${String(showAdd)}`} type="file" accept={addTab === "kindle" ? ".txt,text/plain" : addTab === "paper" ? ".png,.jpg,.jpeg,image/png,image/jpeg" : ".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain"} capture={addTab === "paper" ? "environment" : undefined} onChange={event => setFile(event.target.files?.[0] || null)} /></label>
           {addTab === "paper" && <label>{t("pageNumber")} ({t("optional")})<input type="text" inputMode="numeric" maxLength={12} value={paperPageNumber} onChange={event => setPaperPageNumber(event.target.value)} placeholder="42" /></label>}
           {addTab !== "kindle" && <label>{t("uploadLanguage")}<select value={language} onChange={event => setLanguage(event.target.value)}>{languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>}
           <p>{t(addTab === "kindle" ? "kindleImportTip" : addTab === "paper" ? "paperPageTip" : "uploadTip")}</p>

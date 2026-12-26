@@ -19,17 +19,18 @@ export async function resolveReader(request: Request, response: NextResponse, cr
   const sql = database();
   const [existing] = await sql`SELECT reader_id FROM reader_accounts WHERE user_id = ${user.id}`;
   if (existing) {
+    await sql`UPDATE reader_accounts SET email = ${user.email} WHERE user_id = ${user.id} AND email IS DISTINCT FROM ${user.email}`;
     return { readerId: existing.reader_id as string, account: { name: user.name, email: user.email }, allowLocalMigration: false };
   }
 
   let candidate = guestId || randomUUID();
   await sql`INSERT INTO reader_libraries (reader_id) VALUES (${candidate}::uuid) ON CONFLICT (reader_id) DO NOTHING`;
-  await sql`INSERT INTO reader_accounts (user_id, reader_id) VALUES (${user.id}, ${candidate}::uuid) ON CONFLICT DO NOTHING`;
+  await sql`INSERT INTO reader_accounts (user_id, reader_id, email) VALUES (${user.id}, ${candidate}::uuid, ${user.email}) ON CONFLICT DO NOTHING`;
   let [linked] = await sql`SELECT reader_id FROM reader_accounts WHERE user_id = ${user.id}`;
   if (!linked) {
     candidate = randomUUID();
     await sql`INSERT INTO reader_libraries (reader_id) VALUES (${candidate}::uuid)`;
-    await sql`INSERT INTO reader_accounts (user_id, reader_id) VALUES (${user.id}, ${candidate}::uuid) ON CONFLICT (user_id) DO NOTHING`;
+    await sql`INSERT INTO reader_accounts (user_id, reader_id, email) VALUES (${user.id}, ${candidate}::uuid, ${user.email}) ON CONFLICT (user_id) DO NOTHING`;
     [linked] = await sql`SELECT reader_id FROM reader_accounts WHERE user_id = ${user.id}`;
   }
   if (!linked) throw new Error("Could not link reader account.");

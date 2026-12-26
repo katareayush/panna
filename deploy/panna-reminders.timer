@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Panna reading reminders hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=panna-reminders.service
+
+[Install]
+WantedBy=timers.target

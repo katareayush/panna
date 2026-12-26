@@ -41,4 +41,14 @@ Resend has a verified sending domain for `panna.katareayush.com` in its Tokyo re
 
 ## Deploy updates
 
-Build the new images, run migrations first, then replace the app container. Keep the previous image available until `/api/health` and the reader flow pass. Reader state and original files remain in Neon during instance replacement.
+Pushes to `main` now run [the deploy workflow](../.github/workflows/deploy.yml). It installs dependencies, runs tests and a production build, transfers the exact commit to the instance, runs migrations, builds the Docker image, and replaces the container. The workflow checks both `/api/health` and `/read` on the public origin. If the new container fails its local health check, [the server script](../deploy/deploy-remote.sh) restores the previous container. The previous container and image remain available for a manual rollback after deployment.
+
+The workflow uses the `PANNA_DEPLOY_KEY` GitHub Actions secret. Its public key is installed for `ubuntu` on the instance with SSH forwarding and PTY access disabled. The host's ED25519 key is pinned in the workflow. Runtime credentials stay in `/etc/panna/panna.env` on the instance. Use **Run workflow** in GitHub Actions to redeploy the current `main` commit manually.
+
+Reader state and original files remain in Neon during instance replacement.
+
+## Reading reminders
+
+Email reminders are opt-in for signed-in readers. Set `RESEND_API_KEY` to a sending-only Resend key and `PANNA_REMINDER_FROM` to a sender on the verified domain, such as `Panna <reading@panna.katareayush.com>`. These are separate from Neon Auth's SMTP credentials. The reminder job checks the reader's chosen or learned local hour, skips days already read, and uses a per-reader, per-day idempotency key.
+
+When both delivery settings are present, the deploy script installs [panna-reminders.service](../deploy/panna-reminders.service) and [panna-reminders.timer](../deploy/panna-reminders.timer) and enables the timer. Without them, the reader shows that email reminders are pending setup and the timer stays disabled. After adding the settings, run the deploy workflow manually to enable it. The timer calls a script inside the running container every hour. Check it with `systemctl status panna-reminders.timer` and `journalctl -u panna-reminders.service`.

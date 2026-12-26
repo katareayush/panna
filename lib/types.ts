@@ -14,6 +14,12 @@ export type ReadingDocument = {
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
+export type ReadingReminder = {
+  enabled: boolean;
+  timeZone: string;
+  hour: number | null;
+};
+
 export type ReviewCard = {
   id: string;
   documentId: string;
@@ -37,6 +43,7 @@ export type ReadingBookmark = {
 
 export type ReadingSession = {
   documentId: string;
+  dayKey?: string;
   startedAt: number;
   endedAt: number;
   startPage: number;

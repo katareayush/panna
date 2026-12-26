@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { ChatMessage, ReadingBookmark, ReadingDocument, ReadingSession, RecallAttempt, ReviewCard } from "./types";
+import { verifiedReadingDays } from "./daily-reading.ts";
+import type { ChatMessage, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "./types";
 
 export type ShelfState = {
   custom?: ReadingDocument[];
@@ -9,9 +10,12 @@ export type ShelfState = {
   completedIds?: string[];
   bookmarks?: Record<string, ReadingBookmark>;
   readingDays?: string[];
+  readingDayVersion?: number;
   readingSessions?: ReadingSession[];
   pageByDoc?: Record<string, number>;
   readingGoals?: Record<string, number>;
+  reminder?: ReadingReminder;
+  habitObstacle?: string;
   recallAttempts?: RecallAttempt[];
   uiLanguage?: string;
 };
@@ -22,7 +26,7 @@ export class ShelfMergeError extends Error {
 }
 
 export function hasReading(state: ShelfState) {
-  return Boolean(state.custom?.length || state.cards?.length || state.recallAttempts?.length || state.readingSessions?.length || Object.keys(state.readingGoals || {}).length || Object.keys(state.bookmarks || {}).length || state.completedIds?.length || state.readingDays?.length || Object.keys(state.messagesByDoc || {}).length || Object.keys(state.pageByDoc || {}).length);
+  return Boolean(state.custom?.length || state.cards?.length || state.recallAttempts?.length || state.readingSessions?.length || Object.keys(state.readingGoals || {}).length || Object.keys(state.bookmarks || {}).length || state.completedIds?.length || state.readingDays?.length || Object.keys(state.messagesByDoc || {}).length || Object.keys(state.pageByDoc || {}).length || state.reminder?.enabled);
 }
 
 export function mergeShelves(account: ShelfState, guest: ShelfState, newId: () => string = randomUUID) {
@@ -70,10 +74,13 @@ export function mergeShelves(account: ShelfState, guest: ShelfState, newId: () =
     messagesByDoc,
     completedIds: [...new Set([...(account.completedIds || []), ...(guest.completedIds || []).map(docId)])],
     bookmarks,
-    readingDays: [...new Set([...(account.readingDays || []), ...(guest.readingDays || [])])].sort(),
+    readingDays: [...new Set([...verifiedReadingDays(account.readingDays || [], account.readingSessions || [], account.readingDayVersion), ...verifiedReadingDays(guest.readingDays || [], guest.readingSessions || [], guest.readingDayVersion)])].sort().slice(-365),
+    readingDayVersion: 2,
     readingSessions: [...(account.readingSessions || []), ...(guest.readingSessions || []).map(session => ({ ...session, documentId: docId(session.documentId) }))].sort((a, b) => a.endedAt - b.endedAt).slice(-240),
     pageByDoc,
     readingGoals,
+    reminder: account.reminder || guest.reminder,
+    habitObstacle: account.habitObstacle || guest.habitObstacle,
     recallAttempts: [...(account.recallAttempts || []), ...(guest.recallAttempts || []).map(attempt => ({ ...attempt, documentId: docId(attempt.documentId) }))].sort((a, b) => a.answeredAt - b.answeredAt).slice(-120),
     uiLanguage: account.uiLanguage || guest.uiLanguage,
   };

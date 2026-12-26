@@ -20,7 +20,7 @@ export async function GET(request: Request) {
       const state = guest?.state as ShelfState | undefined;
       if (state && hasReading(state)) guestShelf = { books: state.custom?.length || 0, cards: state.cards?.length || 0, savedPlaces: Object.keys(state.bookmarks || {}).length, progress: Object.keys(state.pageByDoc || {}).length, conversations: Object.keys(state.messagesByDoc || {}).length };
     }
-    return withReaderCookie(NextResponse.json({ state: row?.state || null, account, allowLocalMigration, guestShelf }, { headers: { "Cache-Control": "private, no-store" } }), response);
+    return withReaderCookie(NextResponse.json({ state: row?.state || null, account, allowLocalMigration, guestShelf, remindersAvailable: Boolean(process.env.RESEND_API_KEY && process.env.PANNA_REMINDER_FROM) }, { headers: { "Cache-Control": "private, no-store" } }), response);
   } catch {
     return NextResponse.json({ error: "Could not load your reading shelf." }, { status: 503 });
   }

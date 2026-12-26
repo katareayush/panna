@@ -6,7 +6,7 @@ const client = new Client({ connectionString: process.env.DATABASE_URL_UNPOOLED 
 await client.connect();
 try {
   await client.query("BEGIN");
-  for (const name of ["0001_reading_library", "0002_reader_accounts", "0003_ui_translations"]) {
+  for (const name of ["0001_reading_library", "0002_reader_accounts", "0003_ui_translations", "0004_reading_reminders"]) {
     await client.query(await readFile(new URL(`../migrations/${name}.sql`, import.meta.url), "utf8"));
     console.log(`Migration ${name} applied.`);
   }

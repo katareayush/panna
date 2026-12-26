@@ -2,6 +2,44 @@ import type { ReadingDocument, ReadingSession } from "./types";
 
 export const readingMinutes = [5, 10, 15] as const;
 
+export function segmentReadingText(text: string, maxWords = 180): string {
+  return text.trim().split(/\n\s*\n/).flatMap(paragraph => {
+    const words = paragraph.trim().split(/\s+/).filter(Boolean);
+    if (words.length <= maxWords) return [paragraph.trim()];
+    const segments: string[] = [];
+    for (let start = 0; start < words.length;) {
+      let end = Math.min(start + maxWords, words.length);
+      if (end < words.length) {
+        for (let index = end - 1; index >= start + Math.floor(maxWords * 0.65); index--) {
+          if (/[.!?।]$/.test(words[index])) { end = index + 1; break; }
+        }
+      }
+      segments.push(words.slice(start, end).join(" "));
+      start = end;
+    }
+    return segments;
+  }).filter(Boolean).join("\n\n");
+}
+
+export function readingPagesFromText(text: string, maxWords = 1800): string[] {
+  const sections = segmentReadingText(text).split(/\n\s*\n/).filter(Boolean);
+  const pages: string[] = [];
+  let page: string[] = [];
+  let words = 0;
+  for (const section of sections) {
+    const count = section.split(/\s+/).length;
+    if (page.length && words + count > maxWords) {
+      pages.push(page.join("\n\n"));
+      page = [];
+      words = 0;
+    }
+    page.push(section);
+    words += count;
+  }
+  if (page.length) pages.push(page.join("\n\n"));
+  return pages;
+}
+
 export function localReadingDay(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
@@ -11,6 +49,11 @@ export function qualifiesReadingDay(session: ReadingSession): boolean {
   const moved = session.endPage > session.startPage ||
     (session.endPage === session.startPage && session.endParagraph > session.startParagraph);
   return elapsed >= 60_000 || (elapsed >= 15_000 && moved);
+}
+
+export function verifiedReadingDays(days: string[], sessions: ReadingSession[], version?: number): string[] {
+  const source = version === 2 ? days : sessions.filter(session => session && typeof session.startedAt === "number" && typeof session.endedAt === "number" && qualifiesReadingDay(session)).map(session => session.dayKey || localReadingDay(new Date(session.endedAt)));
+  return [...new Set(source.filter(day => /^\d{4}-\d{2}-\d{2}$/.test(day)))].sort().slice(-365);
 }
 
 export function readingStreak(days: string[], today: Date): number {

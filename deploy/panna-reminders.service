@@ -1,0 +1,8 @@
+[Unit]
+Description=Deliver opted-in Panna reading reminders
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec panna node /app/scripts/deliver-reminders.mjs

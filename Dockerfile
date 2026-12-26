@@ -16,6 +16,7 @@ RUN groupadd --system panna && useradd --system --gid panna panna
 COPY --from=builder --chown=panna:panna /app/.next/standalone ./
 COPY --from=builder --chown=panna:panna /app/.next/static ./.next/static
 COPY --from=builder --chown=panna:panna /app/public ./public
+COPY --from=builder --chown=panna:panna /app/scripts/deliver-reminders.mjs ./scripts/deliver-reminders.mjs
 USER panna
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD node -e 'fetch("http://127.0.0.1:3000/api/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'
