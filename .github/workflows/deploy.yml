@@ -42,9 +42,16 @@ jobs:
           chmod 600 ~/.ssh/known_hosts
 
       - name: Send release and deploy
+        env:
+          PANNA_REMINDER_RESEND_KEY: ${{ secrets.PANNA_REMINDER_RESEND_KEY }}
         run: |
           git archive --format=tar HEAD | gzip -n > "panna-${GITHUB_SHA}.tar.gz"
           scp -o BatchMode=yes -o StrictHostKeyChecking=yes "panna-${GITHUB_SHA}.tar.gz" ubuntu@3.6.175.125:"/home/ubuntu/panna-${GITHUB_SHA}.tar.gz"
+          if [[ -n "$PANNA_REMINDER_RESEND_KEY" ]]; then
+            scp -o BatchMode=yes -o StrictHostKeyChecking=yes deploy/install-reminder-env.sh ubuntu@3.6.175.125:/home/ubuntu/panna-install-reminder-env.sh
+            printf '%s\n' "$PANNA_REMINDER_RESEND_KEY" | ssh -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@3.6.175.125 'sudo -n bash /home/ubuntu/panna-install-reminder-env.sh'
+            ssh -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@3.6.175.125 'rm -f /home/ubuntu/panna-install-reminder-env.sh'
+          fi
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@3.6.175.125 "bash -s -- '${GITHUB_SHA}' '${GITHUB_RUN_ID}'" < deploy/deploy-remote.sh
           curl --fail --silent --show-error --retry 5 --retry-delay 2 https://panna.katareayush.com/api/health
           curl --fail --silent --show-error --output /dev/null https://panna.katareayush.com/read
