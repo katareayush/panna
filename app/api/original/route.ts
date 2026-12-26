@@ -72,8 +72,10 @@ export async function DELETE(request: Request) {
       await client.query("DELETE FROM reader_files WHERE reader_id = $1 AND (file_id = $2 OR file_id LIKE $3)", [readerId, documentId, `${documentId}:page:%`]);
       state.custom = Array.isArray(state.custom) ? state.custom.filter((item: { id?: string }) => item.id !== documentId) : [];
       state.cards = Array.isArray(state.cards) ? state.cards.filter((item: { documentId?: string }) => item.documentId !== documentId) : [];
+      state.readingSessions = Array.isArray(state.readingSessions) ? state.readingSessions.filter((item: { documentId?: string }) => item.documentId !== documentId) : [];
+      state.recallAttempts = Array.isArray(state.recallAttempts) ? state.recallAttempts.filter((item: { documentId?: string }) => item.documentId !== documentId) : [];
       state.completedIds = Array.isArray(state.completedIds) ? state.completedIds.filter((id: string) => id !== documentId) : [];
-      for (const key of ["messagesByDoc", "bookmarks", "pageByDoc"]) {
+      for (const key of ["messagesByDoc", "bookmarks", "pageByDoc", "readingGoals"]) {
         if (state[key] && typeof state[key] === "object" && !Array.isArray(state[key])) delete (state[key] as Record<string, unknown>)[documentId];
       }
       if (state.selectedId === documentId) state.selectedId = "";

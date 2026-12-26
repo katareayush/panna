@@ -31,6 +31,7 @@
 .header .savePlace { padding: 11px 14px; border-radius: 11px; color: var(--clay); }
 .header .accountLink { padding: 10px 13px; border: 1px solid var(--line); border-radius: 11px; color: var(--clay); font-weight: 600; white-space: nowrap; }
 .header .jump { display: none; }
+.header .focusCompanion { padding: 10px 12px; border-radius: 9px; color: var(--clay); white-space: nowrap; }
 .shelfAccount { margin: 0 10px 18px; padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .shelfAccount span { overflow: hidden; text-overflow: ellipsis; }
 .shelfAccount a, .shelfAccount button { color: var(--clay); white-space: nowrap; font-weight: 600; }
@@ -48,6 +49,8 @@
   align-items: start;
   padding-bottom: 64px;
 }
+.layoutFocused { width: min(860px, calc(100% - 40px)); margin-inline: auto; grid-template-columns: minmax(0, 1fr); }
+.layoutFocused .companion { display: none; }
 .companion {
   position: sticky;
   top: 110px;
@@ -94,6 +97,20 @@
 .originalViewer img { display: block; width: 100%; height: auto; }
 .originalViewer > p { padding: 12px 18px; color: var(--muted); font-size: 12px; }
 .bookmarkBar { display: grid; gap: 18px; padding: 20px 24px; margin-bottom: 20px; background: #f5e9d9; border: 1px solid #e7d2bd; border-radius: 15px; }
+.dailyPanel { display: grid; gap: 12px; padding: 17px; border: 1px solid #decbb8; border-radius: 12px; background: #fffaf2; }
+.dailyHeading { display: grid; gap: 6px; }
+.dailyPanel > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.dailyPanel > p b, .dailyStats b { color: var(--ink); font-weight: 650; }
+.dailyActions { display: flex; flex-wrap: wrap; gap: 6px; }
+.dailyActions .secondary { padding: 10px 12px; }
+.dailyStats { display: flex; gap: 18px; flex-wrap: wrap; border-top: 1px solid #e7d2bd; padding-top: 12px; }
+.dailyCalendar { color: var(--muted); font-size: 12px; }
+.dailyCalendar summary { cursor: pointer; color: var(--clay); }
+.dailyCalendar > div { display: grid; grid-template-columns: repeat(7, 28px); gap: 6px; margin-top: 12px; }
+.dailyCalendar span { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid #d4bda8; border-radius: 8px; font-size: 11px; }
+.dailyCalendar .activeCalendarDay { background: var(--clay); border-color: var(--clay); color: white; }
+.dailyCalendar p { margin: 10px 0 0; line-height: 1.4; }
+.loadingRitual { margin: 0; color: var(--muted); font-size: 14px; }
 .ritualTop { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
 .ritualText { display: grid; gap: 5px; min-width: 0; }
 .bookmarkBar small { font-size: 10px; font-weight: 700; letter-spacing: .13em; color: var(--clay); }
@@ -101,6 +118,32 @@
 .bookmarkBar span { font-size: 12px; color: var(--muted); }
 .bookmarkBar button { white-space: nowrap; }
 .ritualBottom { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 18px; padding-top: 14px; border-top: 1px solid #decbb8; }
+.readingThread { padding: 13px 16px; border-radius: 10px; background: #fffaf2; }
+.readingThread p { margin: 7px 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.readingThread button { color: var(--clay); font-size: 12px; text-decoration: underline; }
+.goalDisclosure { color: var(--muted); font-size: 12px; }
+.goalDisclosure summary { cursor: pointer; }
+.goalDisclosure .goalPicker { margin-top: 9px; }
+.threadHistory { border-top: 1px solid #decbb8; padding-top: 12px; }
+.threadHistory summary { cursor: pointer; color: var(--clay); font-size: 12px; }
+.threadHistory > div { margin-top: 12px; padding: 12px; border-radius: 9px; background: #fffaf2; }
+.threadHistory p { margin: 6px 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.threadHistory strong { color: var(--clay); }
+.threadHistory button { margin-top: 5px; color: var(--clay); font-size: 12px; text-decoration: underline; }
+.activeQuestion { margin: 0 0 20px; padding: 14px 18px; border-left: 3px solid var(--clay); background: #fffaf2; }
+.activeQuestion small { color: var(--clay); font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+.activeQuestion p { margin-top: 7px; line-height: 1.5; overflow-wrap: anywhere; }
+.practiceCard { margin-bottom: 20px; padding: 22px; border: 1px solid #dec6af; border-radius: 15px; background: #fffaf2; }
+.practiceCard > small { color: var(--clay); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.practiceCard h2 { margin: 9px 0; font-size: 22px; font-weight: 520; }
+.practiceCard p { line-height: 1.55; overflow-wrap: anywhere; }
+.practiceCard .practiceQuestion { margin: 14px 0 5px; font-size: 17px; }
+.practiceCard form { display: grid; justify-items: start; gap: 8px; margin-top: 12px; }
+.practiceCard textarea { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: white; resize: vertical; line-height: 1.5; }
+.practiceCard .voiceThought { padding: 8px 0; color: var(--clay); font-size: 13px; }
+.practiceFeedback { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.practiceFeedback strong { color: var(--clay); font-size: 12px; }
+.practiceFeedback p { margin: 6px 0 12px; }
 .returnActions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .returnActions .primary { padding: 10px 16px; }
 .returnActions .secondary { padding: 10px 12px; }
@@ -145,6 +188,8 @@
 .returnBrief footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 10px; }
 .returnBrief footer span { color: var(--muted); font-size: 11px; }
 .markedParagraph { background: #f8ecdc; border-radius: 7px; box-shadow: 0 0 0 6px #f8ecdc; }
+.dailyTargetParagraph { border-bottom: 3px solid var(--clay); }
+.dailyTargetLabel { display: block; margin-top: -12px; margin-bottom: 18px; color: var(--clay); font: 700 10px/1.4 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
 .copy p { scroll-margin-top: 105px; }
 .story { max-width: 680px; margin: auto; padding: clamp(26px, 4svh, 40px) 2% 40px; overflow-wrap: anywhere; }
 .story:has(.bilingualReading) { max-width: 900px; }
@@ -233,6 +278,10 @@
 .translation small { color: var(--clay); font-size: 10px; letter-spacing: .1em; font-weight: 700; }
 .translation p { margin-top: 8px; font-size: 16px; }
 .dialog .voiceThought { color: var(--clay); padding: 8px 0; margin-bottom: 12px; }
+.questionDisclosure { margin: 4px 0 18px; }
+.questionDisclosure summary { cursor: pointer; color: var(--clay); font-size: 14px; }
+.questionDisclosure > p { margin: 12px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.dialog .questionDisclosure label { margin: 16px 0 4px; }
 .companion > .secondary { margin: 0 var(--inset) var(--inset); background: var(--tint); }
 .card { padding: 20px; border: 1px solid var(--line); border-radius: 12px; margin-top: 16px; }
 .card h3 { font-size: 17px; font-weight: 500; margin: 10px 0; }
@@ -277,6 +326,8 @@
   .header button, .header .library, .header .jump { padding: 10px; font-size: 13px; gap: 4px; }
   .header .savePlace { font-size: 0; gap: 0; }
   .header .savePlace svg { width: 19px; height: 19px; }
+  .header .focusCompanion { padding: 10px; }
+  .header .focusCompanion span { display: none; }
   .bookmarkBar { padding: 15px; gap: 14px; }
   .ritualTop { align-items: flex-start; flex-direction: column; gap: 12px; }
   .ritualBottom { align-items: stretch; flex-direction: column; }

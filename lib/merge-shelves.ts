@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ChatMessage, ReadingBookmark, ReadingDocument, RecallAttempt, ReviewCard } from "./types";
+import type { ChatMessage, ReadingBookmark, ReadingDocument, ReadingSession, RecallAttempt, ReviewCard } from "./types";
 
 export type ShelfState = {
   custom?: ReadingDocument[];
@@ -9,6 +9,7 @@ export type ShelfState = {
   completedIds?: string[];
   bookmarks?: Record<string, ReadingBookmark>;
   readingDays?: string[];
+  readingSessions?: ReadingSession[];
   pageByDoc?: Record<string, number>;
   readingGoals?: Record<string, number>;
   recallAttempts?: RecallAttempt[];
@@ -21,7 +22,7 @@ export class ShelfMergeError extends Error {
 }
 
 export function hasReading(state: ShelfState) {
-  return Boolean(state.custom?.length || state.cards?.length || state.recallAttempts?.length || Object.keys(state.readingGoals || {}).length || Object.keys(state.bookmarks || {}).length || state.completedIds?.length || state.readingDays?.length || Object.keys(state.messagesByDoc || {}).length || Object.keys(state.pageByDoc || {}).length);
+  return Boolean(state.custom?.length || state.cards?.length || state.recallAttempts?.length || state.readingSessions?.length || Object.keys(state.readingGoals || {}).length || Object.keys(state.bookmarks || {}).length || state.completedIds?.length || state.readingDays?.length || Object.keys(state.messagesByDoc || {}).length || Object.keys(state.pageByDoc || {}).length);
 }
 
 export function mergeShelves(account: ShelfState, guest: ShelfState, newId: () => string = randomUUID) {
@@ -70,6 +71,7 @@ export function mergeShelves(account: ShelfState, guest: ShelfState, newId: () =
     completedIds: [...new Set([...(account.completedIds || []), ...(guest.completedIds || []).map(docId)])],
     bookmarks,
     readingDays: [...new Set([...(account.readingDays || []), ...(guest.readingDays || [])])].sort(),
+    readingSessions: [...(account.readingSessions || []), ...(guest.readingSessions || []).map(session => ({ ...session, documentId: docId(session.documentId) }))].sort((a, b) => a.endedAt - b.endedAt).slice(-240),
     pageByDoc,
     readingGoals,
     recallAttempts: [...(account.recallAttempts || []), ...(guest.recallAttempts || []).map(attempt => ({ ...attempt, documentId: docId(attempt.documentId) }))].sort((a, b) => a.answeredAt - b.answeredAt).slice(-120),

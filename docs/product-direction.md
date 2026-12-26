@@ -23,6 +23,9 @@ The distinctive experience is continuity of the reader's thinking, not a list of
 - Search reached passages with Sarvam EmbeddingGemma 2 before Idea Trail asks Sarvam 105B for a source-cited answer. Long texts are sampled across reached pages and labeled as such.
 - Read original and translated paragraphs together, with native or Roman script for Mayura's Indian-language output. PDF and image imports already use Sarvam Document AI Parse to preserve page reading order.
 - Compare each new recall with the earlier saved thought and source passage, then save the reader's own reflection. Keep that reflection with the recall across reloads and shelf merges.
+- Make the reading thread the entry point: one tap resumes at the saved place in a focused reading view, and a short session can end with a thought or question for the next visit. Show the reader's own question when they return; keep time goals optional. Save completed sessions with the shelf and preserve them during account merges.
+- Let readers browse their earlier thoughts and questions beside the book. After a saved session, offer one optional, page-grounded explanation exercise by voice or text. Keep the exercise secondary to continuing to read; save the reader's explanation and Sarvam's brief feedback with that session.
+- Panna Daily now offers a small target from the saved place, with 5, 10, or 15-minute choices, a five-minute shortcut, a 28-day calendar, and a reading streak. Saving a place credits a reading day only after a started session lasts at least a minute, or after the reader advances in the text and spends at least 15 seconds. Marking a book finished does not credit a reading day.
 
 ## Next product increments
 

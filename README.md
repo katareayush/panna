@@ -16,6 +16,9 @@ Live app: [panna.katareayush.com](https://panna.katareayush.com).
 - Choose a Panna language for the interface, discussion, and cards. Existing cards translate when the language changes.
 - Save a living bookmark with the current paragraph and a thought. Return to that place, review a related card, and see reading days from the last week.
 - Set a small goal for the next reading session. On return, recall what stayed with you before revealing your saved thought or requesting an AI recap. Compare that memory with the earlier thought and source passage, then save what changed in your understanding; these responses remain with your shelf.
+- Resume at the saved place with one tap in a focused reading view, even if you only want to read a paragraph. Open the companion when needed. At the end, optionally leave a spoken or typed question for your future self; Panna brings it back on your next visit. Saved sessions stay with your shelf across devices and account merges. Time goals are optional.
+- Revisit earlier thoughts and questions from the same book. After saving a session, optionally answer one page-grounded question by voice or text; Sarvam 105B responds with a concise observation tied to the passage. These explanations stay with the reading thread.
+- Carry a question into the next session and answer it when you pause again. The earlier question, your answer, and optional explanation feedback remain visible in the book's reading history.
 - Import Kindle highlights and notes from a user-provided `My Clippings.txt` file. Panna groups them by book and keeps their Kindle locations. It does not access purchased Kindle books or sync the live Kindle reading position.
 - Photograph a paper-book page with a phone camera and read it through Sarvam Vision. Add further pages to the same book.
 - Generate a short, spoiler-safe return brief from the saved page and thought using Sarvam 105B; Mayura renders it in the chosen language.

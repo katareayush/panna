@@ -30,8 +30,27 @@ export type ReadingBookmark = {
   externalLocation?: string;
   paragraph: number;
   thought: string;
+  curiosity?: string;
   sourceExcerpt?: string;
   savedAt: number;
+};
+
+export type ReadingSession = {
+  documentId: string;
+  startedAt: number;
+  endedAt: number;
+  startPage: number;
+  startParagraph: number;
+  endPage: number;
+  endParagraph: number;
+  thought?: string;
+  curiosity?: string;
+  answeredQuestion?: string;
+  questionAnswer?: string;
+  sourceExcerpt?: string;
+  practiceQuestion?: string;
+  practiceAnswer?: string;
+  practiceFeedback?: string;
 };
 
 export type RecallAttempt = {
