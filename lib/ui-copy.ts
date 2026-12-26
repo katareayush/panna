@@ -1,4 +1,4 @@
-export const uiCopyVersion = 35;
+export const uiCopyVersion = 36;
 
 export const uiCopy = {
   shelf: "My shelf",
@@ -84,6 +84,10 @@ export const uiCopy = {
   translatingPage: "Translating page…",
   readingRitual: "YOUR READING RITUAL",
   pannaDaily: "PANNA DAILY",
+  dailyInterests: "What would you like to read about?",
+  dailyInterestsPlaceholder: "e.g. science, history, poetry",
+  dailyPick: "Suggested from your shelf",
+  dailyOpenPick: "Open this read",
   dailyReady: "A small reading session, ready for you",
   dailyDone: "You showed up for reading today",
   dailyPlan: "Today's reading plan",

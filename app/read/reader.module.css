@@ -99,6 +99,8 @@
 .bookmarkBar { display: grid; gap: 18px; padding: 20px 24px; margin-bottom: 20px; background: #f5e9d9; border: 1px solid #e7d2bd; border-radius: 15px; }
 .dailyPanel { display: grid; gap: 12px; padding: 17px; border: 1px solid #decbb8; border-radius: 12px; background: #fffaf2; }
 .dailyHeading { display: grid; gap: 6px; }
+.interestSetting { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+.interestSetting input { min-width: 0; padding: 9px 11px; border: 1px solid #d4bda8; border-radius: 8px; background: white; color: var(--ink); font: inherit; font-size: 13px; }
 .dailyPanel > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .dailyPanel > p b, .dailyStats b { color: var(--ink); font-weight: 650; }
 .dailyActions { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -16,13 +16,16 @@ import { audioChunks, dailyReadingTarget, dailyReadingText, daysSinceReading, lo
 import { suggestedReminderHour } from "../../lib/reminders";
 import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/ui-copy";
 import { authClient } from "../../lib/auth/client";
+import { dailyPick } from "../../lib/daily-pick";
+import { reconcileShelf } from "../../lib/reconcile-shelf";
 import type { ChatMessage, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "../../lib/types";
 
 const storageKey = "panna:reader:v1";
+const dirtyKey = "panna:reader:pending-sync";
 const day = 24 * 60 * 60 * 1000;
 type TranslationScript = "native" | "roman";
 type PageTranslation = { paragraphs: string[]; translation: string };
-type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; readingDayVersion?: number; readingSessions?: ReadingSession[]; pageByDoc?: Record<string, number>; readingGoals?: Record<string, number>; reminder?: ReadingReminder; habitObstacle?: string; recallAttempts?: RecallAttempt[]; uiLanguage?: string };
+type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; readingDayVersion?: number; readingSessions?: ReadingSession[]; pageByDoc?: Record<string, number>; readingGoals?: Record<string, number>; reminder?: ReadingReminder; habitObstacle?: string; recallAttempts?: RecallAttempt[]; uiLanguage?: string; interests?: string };
 const languages = [
   ["indic", "Auto detect"], ["hi-IN", "Hindi"], ["en-IN", "English"], ["ta-IN", "Tamil"],
   ["te-IN", "Telugu"], ["bn-IN", "Bengali"], ["mr-IN", "Marathi"], ["gu-IN", "Gujarati"],
@@ -75,6 +78,8 @@ export default function Reader() {
   const [browserTimeZone, setBrowserTimeZone] = useState("UTC");
   const [remindersAvailable, setRemindersAvailable] = useState(false);
   const [habitObstacle, setHabitObstacle] = useState("");
+  const [interests, setInterests] = useState("");
+  const [syncRevision, setSyncRevision] = useState(0);
   const [coachAdvice, setCoachAdvice] = useState<{ message: string; nextAction: string; goalMinutes: number } | null>(null);
   const [coachBusy, setCoachBusy] = useState(false);
   const [recallAttempts, setRecallAttempts] = useState<RecallAttempt[]>([]);
@@ -195,6 +200,7 @@ export default function Reader() {
   const goalMinutes = readingGoals[selected.id] || 5;
   const dailyMinutes = activeDailyMinutes ?? (comeback ? 5 : goalMinutes);
   const dailyTarget = dailyReadingTarget(selected, bookmark?.page ?? currentPage, bookmark?.paragraph ?? 0, dailyMinutes);
+  const suggestedBook = dailyPick(library, interests, completedIds, bookmarks, todayKey);
   const monthTrail = Array.from({ length: 28 }, (_, index) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 27 + index);
     return { key: localReadingDay(date), label: date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) };
@@ -219,7 +225,7 @@ export default function Reader() {
         if (remote.account) setAccount(remote.account);
         setRemindersAvailable(Boolean(remote.remindersAvailable));
         if (remote.guestShelf) setGuestShelf(remote.guestShelf);
-        if (remote.state && Array.isArray(remote.state.custom)) stored = remote.state;
+        if (remote.state && Array.isArray(remote.state.custom)) stored = localStorage.getItem(dirtyKey) === "1" ? reconcileShelf(remote.state, stored) : remote.state;
         else if (remote.account && !remote.allowLocalMigration) stored = {};
         cloudReady.current = true;
         setSyncStatus("saved");
@@ -236,6 +242,7 @@ export default function Reader() {
       if (stored.readingGoals && typeof stored.readingGoals === "object") setReadingGoals(stored.readingGoals);
       if (stored.reminder && typeof stored.reminder === "object") setReminder(stored.reminder);
       if (typeof stored.habitObstacle === "string") setHabitObstacle(stored.habitObstacle);
+      if (typeof stored.interests === "string") setInterests(stored.interests);
       if (Array.isArray(stored.recallAttempts)) setRecallAttempts(stored.recallAttempts.filter((attempt): attempt is RecallAttempt => Boolean(attempt && typeof attempt.documentId === "string" && typeof attempt.bookmarkSavedAt === "number" && typeof attempt.answeredAt === "number" && typeof attempt.answer === "string")));
       if (stored.pageByDoc && typeof stored.pageByDoc === "object") setPageByDoc(stored.pageByDoc);
       const preferred = localStorage.getItem("panna:language") || stored.uiLanguage;
@@ -250,9 +257,9 @@ export default function Reader() {
 
   useEffect(() => {
     if (!ready) return;
-    const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingDayVersion: 2, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage };
+    const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingDayVersion: 2, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage, interests };
     const serialized = JSON.stringify(snapshot);
-    try { localStorage.setItem(storageKey, serialized); localStorage.setItem("panna:language", uiLanguage); }
+    try { localStorage.setItem(storageKey, serialized); localStorage.setItem(dirtyKey, "1"); localStorage.setItem("panna:language", uiLanguage); }
     catch { setError("This browser could not save your reading. Try a smaller passage."); }
     if (!cloudReady.current) return;
     const version = ++saveVersion.current;
@@ -263,11 +270,59 @@ export default function Reader() {
         if (version !== saveVersion.current) return;
         const response = await fetch("/api/library", { method: "PUT", headers: { "Content-Type": "application/json" }, body: serialized });
         if (!response.ok) throw new Error("Library save failed");
-        if (version === saveVersion.current) setSyncStatus("saved");
+        if (version === saveVersion.current) { localStorage.removeItem(dirtyKey); setSyncStatus("saved"); }
       }).catch(() => { setSyncStatus("error"); });
     }, 600);
     return () => clearTimeout(timer);
-  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage]);
+  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage, interests, syncRevision]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let reconnecting = false;
+    const reconnect = async () => {
+      if (reconnecting) return;
+      reconnecting = true;
+      ++saveVersion.current;
+      try {
+        const response = await fetch("/api/library", { cache: "no-store" });
+        if (!response.ok) throw new Error("Library unavailable");
+        const remote = await response.json() as { state?: StoredShelf | null };
+        if (localStorage.getItem(dirtyKey) === "1" && remote.state) {
+          const local = JSON.parse(localStorage.getItem(storageKey) || "{}") as StoredShelf;
+          const merged = reconcileShelf(remote.state, local);
+          if (merged.custom) setCustom(merged.custom);
+          if (merged.selectedId) setSelectedId(merged.selectedId);
+          if (merged.cards) setCards(merged.cards);
+          if (merged.messagesByDoc) setMessagesByDoc(merged.messagesByDoc);
+          if (merged.completedIds) setCompletedIds(merged.completedIds);
+          if (merged.bookmarks) setBookmarks(merged.bookmarks);
+          if (merged.readingDays) setReadingDays(merged.readingDays);
+          if (merged.readingSessions) setReadingSessions(merged.readingSessions);
+          if (merged.pageByDoc) setPageByDoc(merged.pageByDoc);
+          if (merged.readingGoals) setReadingGoals(merged.readingGoals);
+          if (merged.reminder) setReminder(merged.reminder);
+          if (merged.habitObstacle) setHabitObstacle(merged.habitObstacle);
+          if (merged.interests) setInterests(merged.interests);
+          if (merged.recallAttempts) setRecallAttempts(merged.recallAttempts);
+        }
+        cloudReady.current = true;
+        setSyncRevision(version => version + 1);
+      } catch { setSyncStatus("error"); }
+      finally { reconnecting = false; }
+    };
+    window.addEventListener("online", reconnect);
+    window.addEventListener("focus", reconnect);
+    const retry = window.setInterval(() => { if (localStorage.getItem(dirtyKey) === "1" && navigator.onLine) void reconnect(); }, 30_000);
+    return () => { window.removeEventListener("online", reconnect); window.removeEventListener("focus", reconnect); window.clearInterval(retry); };
+  }, [ready]);
+
+  useEffect(() => {
+    if (!ready || !("serviceWorker" in navigator)) return;
+    void navigator.serviceWorker.register("/reader-sw.js", { scope: "/" }).then(() => navigator.serviceWorker.ready).then(registration => {
+      const assets = performance.getEntriesByType("resource").map(entry => entry.name).filter(url => url.startsWith(`${location.origin}/_next/static/`));
+      registration.active?.postMessage({ type: "CACHE_READER", assets });
+    }).catch(() => {});
+  }, [ready]);
 
   useEffect(() => {
     if (uiLanguage === "en-IN") { setLocalizedCopy({}); return; }
@@ -366,6 +421,7 @@ export default function Reader() {
       const result = await authClient.signOut();
       if (result.error) throw new Error(result.error.message || t("authFailed"));
       localStorage.removeItem(storageKey);
+      localStorage.removeItem(dirtyKey);
       window.location.assign("/read");
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("authFailed")); shelf.current?.close(); }
   }
@@ -380,6 +436,7 @@ export default function Reader() {
         throw new Error(t(messages[result.code || ""] || "mergeFailed"));
       }
       localStorage.removeItem(storageKey);
+      localStorage.removeItem(dirtyKey);
       window.location.reload();
     } catch (cause) { setMergeError(cause instanceof Error ? cause.message : t("mergeFailed")); setMergeBusy(false); }
   }
@@ -989,6 +1046,8 @@ export default function Reader() {
           {ready ? <>
           <div className={s.dailyPanel}>
             <div className={s.dailyHeading}><small>{t("pannaDaily")}</small><strong>{readingDays.includes(todayKey) ? t("dailyDone") : comeback ? t("comebackTitle") : t("dailyReady")}</strong></div>
+            <label className={s.interestSetting}>{t("dailyInterests")}<input value={interests} onChange={event => setInterests(event.target.value.slice(0, 120))} placeholder={t("dailyInterestsPlaceholder")} maxLength={120} /></label>
+            {suggestedBook && suggestedBook.id !== selected.id && <p>{t("dailyPick")}: <b>{suggestedBook.title}</b> <button type="button" className={s.secondary} onClick={() => selectReading(suggestedBook.id)}>{t("dailyOpenPick")}</button></p>}
             {comeback && <p>{t("comebackHint")}</p>}
             <p><b>{dailyMinutes} {t("minutes")}</b> · {t("dailyThrough")} {selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${dailyTarget.endPage + 1}, ` : ""}{t("dailyParagraph")} {dailyTarget.endParagraph + 1}</p>
             <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{t("dailyStart")} →</button>{dailyMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}<button type="button" className={s.secondary} onClick={() => void listenDaily()}>{readingAudio ? t("stopAudio") : t("listenDaily")}</button></div>

@@ -18,6 +18,7 @@ export type ShelfState = {
   habitObstacle?: string;
   recallAttempts?: RecallAttempt[];
   uiLanguage?: string;
+  interests?: string;
 };
 
 export class ShelfMergeError extends Error {
@@ -83,6 +84,7 @@ export function mergeShelves(account: ShelfState, guest: ShelfState, newId: () =
     habitObstacle: account.habitObstacle || guest.habitObstacle,
     recallAttempts: [...(account.recallAttempts || []), ...(guest.recallAttempts || []).map(attempt => ({ ...attempt, documentId: docId(attempt.documentId) }))].sort((a, b) => a.answeredAt - b.answeredAt).slice(-120),
     uiLanguage: account.uiLanguage || guest.uiLanguage,
+    interests: account.interests || guest.interests,
   };
   return { state, fileId: (id: string) => {
     const [base, ...suffix] = id.split(":");

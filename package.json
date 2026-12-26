@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "start": "next start",
     "test": "node --test tests/*.test.ts",
+    "metrics:reading": "node --env-file-if-exists=.env scripts/reading-metrics.mjs",
     "db:migrate": "node --env-file=.env scripts/migrate.mjs",
     "sarvam:check": "node --env-file=.env scripts/sarvam-check.mts"
   },
