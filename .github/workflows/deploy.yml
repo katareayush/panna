@@ -26,6 +26,9 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+        env:
+          NEON_AUTH_BASE_URL: https://build.invalid
+          NEON_AUTH_COOKIE_SECRET: build-only-placeholder-secret-000000000000
 
       - name: Configure deployment SSH key
         env:
