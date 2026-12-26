@@ -14,6 +14,10 @@ Help people finish more of the books they choose and retain their own understand
 
 The distinctive experience is continuity of the reader's thinking, not a list of AI tools. AI should help the reader get back to the book and should stay grounded in pages they have reached.
 
+## MVP delivery status
+
+The habit MVP is implemented in the reader: Panna Daily from the saved place; 5, 10, and 15-minute goals; reading-day streaks; opt-in reminders at a chosen or learned hour; sectioned documents and daily targets; a five-minute path; saved position and session progress; spoken daily segments; a weekly report; a reduced comeback target; and an optional AI habit coach. Email reminder delivery requires a separate Resend key and sender in [deployment](deployment.md#reading-reminders). The plan currently uses the selected book and reading history; interest-based book discovery and social features remain later work.
+
 ## Current build
 
 - Import or photograph a page, read it, translate it, and discuss it in a chosen language.
