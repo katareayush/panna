@@ -10,7 +10,11 @@ export type ReadingDocument = {
   originalType?: "pdf" | "image";
   kind?: "kindle" | "paper";
   locations?: string[];
+  paperTotalPages?: number;
 };
+
+export type ReaderComfort = { fontSize: number; lineSpacing: number; width: "narrow" | "wide"; theme: "paper" | "light" | "dark"; font: "serif" | "sans" };
+export type ReadingCue = { routine: string; minutes: number };
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 

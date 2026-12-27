@@ -243,6 +243,36 @@
 .copy { margin-top: 32px; line-height: 1.8; color: #463529; font-weight: 380; }
 .copy[data-language=Hindi] { line-height: 2.05; }
 .copy p { margin-bottom: 1.45em; }
+.copy[data-theme="light"] { padding: 24px; border-radius: 12px; background: #fff; color: #222; }
+.copy[data-theme="dark"] { padding: 24px; border-radius: 12px; background: #202329; color: #f2eee7; }
+.copy[data-theme="dark"] p { color: inherit; }
+.copy[data-theme="dark"] .paragraphHelp { color: #e4af8e; }
+.resumeCard { display: grid; gap: 6px; padding: 18px; border-radius: 12px; background: #f1dfcc; }
+.resumeCard small, .inlineHelp small { color: var(--clay); font-size: 10px; font-weight: 700; letter-spacing: .1em; }
+.resumeCard strong { font-size: 20px; font-weight: 600; }
+.resumeCard span, .resumeCard p { margin: 0; color: var(--muted); }
+.resumeCard .primary { width: fit-content; margin-top: 8px; }
+.readingCue summary, .comfortControls summary { cursor: pointer; color: var(--clay); }
+.readingCue label, .comfortControls label { display: flex; align-items: center; gap: 7px; margin-top: 10px; }
+.readingCue input, .readingCue select, .comfortControls select, .paperTracker input { min-width: 0; padding: 7px 9px; border: 1px solid #d4bda8; border-radius: 7px; background: #fff; color: var(--ink); }
+.readingCue input { flex: 1; }
+.readingCue p { margin: 10px 0 0; }
+.comfortControls { margin: 10px 0; color: var(--muted); font-size: 12px; }
+.comfortControls > div { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.inlineHelpButton, .paragraphHelp { color: var(--clay); text-decoration: underline; }
+.paragraphHelp { margin: -1.1em 0 1.3em; font: 500 11px/1.4 system-ui, sans-serif; }
+.inlineHelp { display: grid; gap: 7px; margin-top: 20px; padding: 17px; border: 1px solid var(--line); border-radius: 10px; background: #fffaf2; }
+.inlineHelp strong { font-weight: 500; }
+.inlineHelp p { margin: 0; line-height: 1.5; }
+.inlineHelp button { justify-self: start; color: var(--clay); text-decoration: underline; }
+.readAlongActive { border-left: 3px solid var(--clay); padding-left: 12px; background: #f5e5d1; color: #33261d; }
+.copy[data-theme="dark"] .readAlongActive { background: #40342a; color: #fff; }
+.paperTracker { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 20px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
+.paperTracker strong { width: 100%; }
+.paperTracker p { margin: 0; }
+.paperTracker label { display: flex; align-items: center; gap: 6px; }
+.paperTracker input { width: 90px; }
+.nextStep { margin: 0 0 18px; color: var(--muted); line-height: 1.5; }
 .story footer { margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--line); justify-content: space-between; flex-wrap: wrap; }
 .story footer button:last-child { color: var(--clay); padding: 10px 6px; border-radius: 8px; }
 .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 20px var(--inset) 10px; }

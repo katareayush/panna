@@ -28,5 +28,8 @@ export function reconcileShelf(remote: ShelfState, local: ShelfState): ShelfStat
     pageByDoc: { ...remote.pageByDoc, ...local.pageByDoc },
     readingGoals: { ...remote.readingGoals, ...local.readingGoals },
     interests: local.interests || remote.interests,
+    readingCue: local.readingCue?.routine ? local.readingCue : remote.readingCue,
+    comfort: local.comfort || remote.comfort,
+    paperProgress: { ...remote.paperProgress, ...local.paperProgress },
   };
 }

@@ -12,20 +12,21 @@ import { samples } from "../../lib/samples";
 import { deleteOriginal, loadOriginal, saveOriginal } from "../../lib/local-files";
 import { parseKindleClippings } from "../../lib/kindle";
 import { trailExcerpts } from "../../lib/trail-excerpts";
-import { audioChunks, dailyReadingTarget, dailyReadingText, daysSinceReading, localReadingDay, qualifiesReadingDay, readingMinutes, readingPagesFromText, readingStreak, segmentReadingText, verifiedReadingDays, weeklyReadingReport } from "../../lib/daily-reading";
+import { audioChunks, dailyReadingTarget, daysSinceReading, localReadingDay, qualifiesReadingDay, readingMinutes, readingPagesFromText, readingStreak, segmentReadingText, verifiedReadingDays, weeklyReadingReport } from "../../lib/daily-reading";
 import { suggestedReminderHour } from "../../lib/reminders";
 import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/ui-copy";
 import { authClient } from "../../lib/auth/client";
 import { dailyPick } from "../../lib/daily-pick";
 import { reconcileShelf } from "../../lib/reconcile-shelf";
-import type { ChatMessage, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "../../lib/types";
+import type { ChatMessage, ReaderComfort, ReadingCue, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "../../lib/types";
 
 const storageKey = "panna:reader:v1";
 const dirtyKey = "panna:reader:pending-sync";
 const day = 24 * 60 * 60 * 1000;
 type TranslationScript = "native" | "roman";
 type PageTranslation = { paragraphs: string[]; translation: string };
-type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; readingDayVersion?: number; readingSessions?: ReadingSession[]; pageByDoc?: Record<string, number>; readingGoals?: Record<string, number>; reminder?: ReadingReminder; habitObstacle?: string; recallAttempts?: RecallAttempt[]; uiLanguage?: string; interests?: string };
+type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; readingDayVersion?: number; readingSessions?: ReadingSession[]; pageByDoc?: Record<string, number>; readingGoals?: Record<string, number>; reminder?: ReadingReminder; habitObstacle?: string; recallAttempts?: RecallAttempt[]; uiLanguage?: string; interests?: string; readingCue?: ReadingCue; comfort?: ReaderComfort; paperProgress?: Record<string, number> };
+const defaultComfort: ReaderComfort = { fontSize: 0, lineSpacing: 1.8, width: "wide", theme: "paper", font: "serif" };
 const languages = [
   ["indic", "Auto detect"], ["hi-IN", "Hindi"], ["en-IN", "English"], ["ta-IN", "Tamil"],
   ["te-IN", "Telugu"], ["bn-IN", "Bengali"], ["mr-IN", "Marathi"], ["gu-IN", "Gujarati"],
@@ -85,6 +86,13 @@ export default function Reader() {
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [feedbackStatus, setFeedbackStatus] = useState("");
   const [interests, setInterests] = useState("");
+  const [readingCue, setReadingCue] = useState<ReadingCue>({ routine: "", minutes: 5 });
+  const [comfort, setComfort] = useState<ReaderComfort>(defaultComfort);
+  const [paperProgress, setPaperProgress] = useState<Record<string, number>>({});
+  const [paperPageDraft, setPaperPageDraft] = useState("");
+  const [help, setHelp] = useState<{ source: string; reply: string } | null>(null);
+  const [helpBusy, setHelpBusy] = useState(false);
+  const [readAlongPosition, setReadAlongPosition] = useState<{ page: number; paragraph: number } | null>(null);
   const [syncRevision, setSyncRevision] = useState(0);
   const [coachAdvice, setCoachAdvice] = useState<{ message: string; nextAction: string; goalMinutes: number } | null>(null);
   const [coachBusy, setCoachBusy] = useState(false);
@@ -142,6 +150,7 @@ export default function Reader() {
   const [importStatus, setImportStatus] = useState("");
   const [paperTargetId, setPaperTargetId] = useState<string | null>(null);
   const [paperPageNumber, setPaperPageNumber] = useState("");
+  const [paperTotalPages, setPaperTotalPages] = useState("");
   const [returnBrief, setReturnBrief] = useState<{ recap: string; returnQuestion: string; nextStep: string } | null>(null);
   const [returnBusy, setReturnBusy] = useState(false);
   const [trailQuery, setTrailQuery] = useState("");
@@ -170,7 +179,6 @@ export default function Reader() {
   const openedAt = useRef(Date.now());
   const activeSession = useRef<{ documentId: string; startedAt: number; page: number; paragraph: number } | null>(null);
   const lastReadingPosition = useRef<Record<string, { page: number; paragraph: number }>>({});
-  const [scale, setScale] = useState(0);
 
   const library = useMemo(() => [...samples, ...custom], [custom]);
   const selected = library.find(item => item.id === selectedId) || library[0];
@@ -207,6 +215,8 @@ export default function Reader() {
   const dailyMinutes = activeDailyMinutes ?? (comeback ? 5 : goalMinutes);
   const dailyTarget = dailyReadingTarget(selected, bookmark?.page ?? currentPage, bookmark?.paragraph ?? 0, dailyMinutes);
   const suggestedBook = dailyPick(library, interests, completedIds, bookmarks, todayKey);
+  const resumeBook = library.filter(item => !completedIds.includes(item.id) && bookmarks[item.id]).sort((a, b) => bookmarks[b.id].savedAt - bookmarks[a.id].savedAt)[0] || selected;
+  const resumePlace = bookmarks[resumeBook.id];
   const monthTrail = Array.from({ length: 28 }, (_, index) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 27 + index);
     return { key: localReadingDay(date), label: date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) };
@@ -249,6 +259,9 @@ export default function Reader() {
       if (stored.reminder && typeof stored.reminder === "object") setReminder(stored.reminder);
       if (typeof stored.habitObstacle === "string") setHabitObstacle(stored.habitObstacle);
       if (typeof stored.interests === "string") setInterests(stored.interests);
+      if (stored.readingCue && typeof stored.readingCue.routine === "string" && [5, 10, 15].includes(stored.readingCue.minutes)) setReadingCue(stored.readingCue);
+      if (stored.comfort && typeof stored.comfort === "object") setComfort({ ...defaultComfort, ...stored.comfort });
+      if (stored.paperProgress && typeof stored.paperProgress === "object") setPaperProgress(stored.paperProgress);
       if (Array.isArray(stored.recallAttempts)) setRecallAttempts(stored.recallAttempts.filter((attempt): attempt is RecallAttempt => Boolean(attempt && typeof attempt.documentId === "string" && typeof attempt.bookmarkSavedAt === "number" && typeof attempt.answeredAt === "number" && typeof attempt.answer === "string")));
       if (stored.pageByDoc && typeof stored.pageByDoc === "object") setPageByDoc(stored.pageByDoc);
       const preferred = localStorage.getItem("panna:language") || stored.uiLanguage;
@@ -263,7 +276,7 @@ export default function Reader() {
 
   useEffect(() => {
     if (!ready) return;
-    const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingDayVersion: 2, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage, interests };
+    const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingDayVersion: 2, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage, interests, readingCue, comfort, paperProgress };
     const serialized = JSON.stringify(snapshot);
     try { localStorage.setItem(storageKey, serialized); localStorage.setItem(dirtyKey, "1"); localStorage.setItem("panna:language", uiLanguage); }
     catch { setError("This browser could not save your reading. Try a smaller passage."); }
@@ -280,7 +293,7 @@ export default function Reader() {
       }).catch(() => { setSyncStatus("error"); });
     }, 600);
     return () => clearTimeout(timer);
-  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage, interests, syncRevision]);
+  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage, interests, readingCue, comfort, paperProgress, syncRevision]);
 
   useEffect(() => {
     if (!ready) return;
@@ -309,6 +322,9 @@ export default function Reader() {
           if (merged.reminder) setReminder(merged.reminder);
           if (merged.habitObstacle) setHabitObstacle(merged.habitObstacle);
           if (merged.interests) setInterests(merged.interests);
+          if (merged.readingCue) setReadingCue(merged.readingCue);
+          if (merged.comfort) setComfort(merged.comfort);
+          if (merged.paperProgress) setPaperProgress(merged.paperProgress);
           if (merged.recallAttempts) setRecallAttempts(merged.recallAttempts);
         }
         cloudReady.current = true;
@@ -467,6 +483,7 @@ export default function Reader() {
       setRecallAttempts(previous => previous.filter(attempt => attempt.documentId !== id));
       setReadingSessions(previous => previous.filter(session => session.documentId !== id));
       setPageByDoc(previous => { const next = { ...previous }; delete next[id]; return next; });
+      setPaperProgress(previous => { const next = { ...previous }; delete next[id]; return next; });
       setReadingGoals(previous => { const next = { ...previous }; delete next[id]; return next; });
       setCompletedIds(previous => previous.filter(item => item !== id));
       if (selectedId === id) setSelectedId(samples[0].id);
@@ -525,6 +542,8 @@ export default function Reader() {
     setRecallOpen(false); setRecallAnswer("");
     setTrailResult(null); setTrailQuery("");
     setPanel("discuss");
+    setHelp(null);
+    setPaperPageDraft("");
     window.scrollTo(0, 0);
   }
 
@@ -532,12 +551,30 @@ export default function Reader() {
     if (bookmark) setResumedBookmarkAt(bookmark.savedAt);
     setReadingFocus(true);
     if (activeSession.current?.documentId !== selected.id) activeSession.current = { documentId: selected.id, startedAt: Date.now(), page: bookmark?.page ?? currentPage, paragraph: bookmark?.paragraph ?? 0 };
-    if (!showOriginal) {
+    if (selected.kind === "paper" && !selected.text.trim()) {
+      requestAnimationFrame(() => document.getElementById("paper-tracker")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    } else if (!showOriginal) {
       openSource(bookmark?.page ?? currentPage, bookmark?.paragraph ?? 0);
     } else {
       if (bookmark?.page !== undefined) setPageByDoc(previous => ({ ...previous, [selected.id]: bookmark.page! }));
       requestAnimationFrame(() => document.getElementById("reading-source")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     }
+  }
+
+  function resumeLatest() {
+    const minutes = readingCue.routine.trim() ? readingCue.minutes : dailyMinutes;
+    if (resumeBook.id === selected.id) { startDailyReading(minutes); return; }
+    const place = bookmarks[resumeBook.id];
+    selectReading(resumeBook.id);
+    if (place) setResumedBookmarkAt(place.savedAt);
+    setReadingFocus(true);
+    setDailyMode(true);
+    setActiveDailyMinutes(minutes);
+    activeSession.current = { documentId: resumeBook.id, startedAt: Date.now(), page: place?.page ?? 0, paragraph: place?.paragraph ?? 0 };
+    if (resumeBook.kind === "paper" && !resumeBook.text.trim()) requestAnimationFrame(() => document.getElementById("paper-tracker")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    else pendingSource.current = { page: place?.page ?? 0, paragraph: place?.paragraph ?? 0 };
+    setPageByDoc(previous => ({ ...previous, [resumeBook.id]: place?.page ?? previous[resumeBook.id] ?? 0 }));
+    setShowOriginal(false);
   }
 
   function startDailyReading(minutes = dailyMinutes) {
@@ -713,6 +750,7 @@ export default function Reader() {
     playingAudioUrl.current = null;
     setSpeakingIndex(null);
     setReadingAudio(false);
+    setReadAlongPosition(null);
   }
 
   async function speakReply(content: string, index: number) {
@@ -736,18 +774,28 @@ export default function Reader() {
   async function listenDaily() {
     if (readingAudio) { stopAudio(); return; }
     const target = dailyTarget;
-    const text = dailyReadingText(selected, target);
-    const chunks = audioChunks(text);
+    const sourcePages = selected.pages?.length ? selected.pages : [selected.text];
+    const chunks: Array<{ text: string; page: number; paragraph: number }> = [];
+    for (let page = target.startPage; page <= target.endPage; page++) {
+      const parts = (sourcePages[page] || "").split(/\n\s*\n/);
+      for (let paragraph = page === target.startPage ? target.startParagraph : 0; paragraph <= (page === target.endPage ? target.endParagraph : parts.length - 1); paragraph++) {
+        chunks.push(...audioChunks(parts[paragraph] || "").map(text => ({ text, page, paragraph })));
+      }
+    }
     if (!chunks.length) { setError(t("audioUnavailable")); return; }
     stopAudio();
     const token = audioToken.current;
     const documentId = selected.id;
     setReadingAudio(true);
+    setReadingFocus(true);
+    setShowOriginal(false);
     setError("");
     let listenedMs = 0;
     try {
       for (const chunk of chunks) {
-        const response = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: chunk }) });
+        setReadAlongPosition({ page: chunk.page, paragraph: chunk.paragraph });
+        setPageByDoc(previous => ({ ...previous, [documentId]: chunk.page }));
+        const response = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: chunk.text }) });
         if (!response.ok) throw new Error("Could not read this passage aloud.");
         const url = URL.createObjectURL(await response.blob());
         if (token !== audioToken.current) { URL.revokeObjectURL(url); return; }
@@ -781,9 +829,44 @@ export default function Reader() {
     } catch { if (token === audioToken.current) { stopAudio(); setError(t("audioUnavailable")); } }
   }
 
+  useEffect(() => {
+    if (!readAlongPosition || currentPage !== readAlongPosition.page) return;
+    requestAnimationFrame(() => document.getElementById(`reading-paragraph-${readAlongPosition.paragraph}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }, [readAlongPosition, currentPage]);
+
   function captureSelection() {
     const chosen = window.getSelection()?.toString().trim() || "";
     if (chosen) { setSelectedText(chosen.slice(0, 1000)); setTranslation(""); }
+  }
+
+  async function explainInline(source: string) {
+    if (helpBusy || currentPassage.trim().length < 80) { setError("There is not enough text on this page to explain it."); return; }
+    setHelpBusy(true); setHelp({ source, reply: "" }); setError("");
+    try {
+      const response = await fetch("/api/coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passage: currentPassage, message: `Explain this word or passage simply in the context of the page. If the page does not support an explanation, say so: ${source.slice(0, 800)}`, history: [], language: uiLanguage }) });
+      const result = await response.json() as { reply?: string; error?: string };
+      if (!response.ok || !result.reply) throw new Error(result.error || "Could not explain this passage.");
+      setHelp({ source, reply: result.reply });
+    } catch (cause) { setHelp(null); setError(cause instanceof Error ? cause.message : "Could not explain this passage."); }
+    finally { setHelpBusy(false); }
+  }
+
+  function savePaperProgress(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const page = Number(paperPageDraft);
+    if (!Number.isInteger(page) || page < 1 || page > (selected.paperTotalPages || 10000)) { setError("Enter a valid page number."); return; }
+    const prior = paperProgress[selected.id] || 1;
+    const endedAt = Date.now();
+    const startedAt = activeSession.current?.documentId === selected.id ? activeSession.current.startedAt : endedAt;
+    const session: ReadingSession = { documentId: selected.id, dayKey: localReadingDay(new Date(endedAt)), startedAt, endedAt, startPage: prior, startParagraph: 0, endPage: page, endParagraph: 0 };
+    setPaperProgress(previous => ({ ...previous, [selected.id]: page }));
+    setBookmarks(previous => ({ ...previous, [selected.id]: { page: 0, paragraph: 0, thought: "", savedAt: endedAt } }));
+    setReadingSessions(previous => [...previous, session].slice(-240));
+    if (qualifiesReadingDay(session)) setReadingDays(previous => [...new Set([...previous, session.dayKey!])].sort().slice(-365));
+    activeSession.current = null;
+    setPaperPageDraft("");
+    setReadingFocus(false);
+    setSavedNotice(`Saved page ${page}. Next time, continue from here.`);
   }
 
   async function translateSelection() {
@@ -917,11 +1000,30 @@ export default function Reader() {
 
   async function importFile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (addTab === "paper" && !file && !paperTargetId && title.trim()) {
+      const total = Number(paperTotalPages);
+      if (paperTotalPages && (!Number.isInteger(total) || total < 1 || total > 10000)) { setError("Enter a total between 1 and 10,000 pages."); return; }
+      const id = crypto.randomUUID();
+      addDocument({ id, title: title.trim().slice(0, 100), author: "Your paper book", language: "Your book", source: "Paper book", kind: "paper", text: "", paperTotalPages: total || undefined });
+      setPaperProgress(previous => ({ ...previous, [id]: 1 }));
+      setPaperTotalPages("");
+      return;
+    }
     if (!file) return;
     if (addTab === "paper" && !paperTargetId && !title.trim()) { setError("Add the paper book’s title."); return; }
     if (addTab === "paper" && paperTargetId && (custom.find(item => item.id === paperTargetId)?.pages?.length || 0) >= 20) { setError("This paper book has reached the 20-page photo limit."); return; }
     setBusy(true); setError(""); setImportStatus("Sending page to Sarvam Vision…");
     try {
+      if (addTab === "upload" && /\.epub$/i.test(file.name)) {
+        setImportStatus("Reading EPUB chapters…");
+        const form = new FormData(); form.set("file", file);
+        const response = await fetch("/api/epub", { method: "POST", body: form });
+        const result = await response.json() as { pages?: string[]; title?: string; author?: string; error?: string };
+        if (!response.ok || !result.pages?.length) throw new Error(result.error || "Could not read this EPUB.");
+        const pages = result.pages.flatMap(chapter => readingPagesFromText(chapter));
+        addDocument({ id: crypto.randomUUID(), title: (title.trim() || result.title || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: result.author || "From your shelf", language: "Your text", source: "EPUB", text: pages.join("\n\n"), pages, pageCount: pages.length });
+        return;
+      }
       if (addTab === "upload" && (file.type === "text/plain" || file.name.toLowerCase().endsWith(".txt"))) {
         if (file.size > 500_000) throw new Error(t("textFileLimit"));
         const text = (await file.text()).trim();
@@ -949,8 +1051,10 @@ export default function Reader() {
             try { await storeOriginal(`${id}:page:${pageIndex}`, file); }
             catch { setError("The photo could not be saved. The extracted text is still available."); }
             const location = paperPageNumber.trim() ? `${t("page")} ${paperPageNumber.trim()}` : `${t("page")} ${pageIndex + 1}`;
+            const physicalPage = Number(paperPageNumber);
+            if (Number.isInteger(physicalPage) && physicalPage > 0) setPaperProgress(previous => ({ ...previous, [id]: physicalPage }));
             if (existing) {
-              setCustom(previous => previous.map(item => item.id === id ? { ...item, pages: [...(item.pages || [item.text]), scannedText], locations: [...(item.locations || []), location], text: `${item.text}\n\n${scannedText}`.slice(0, 120000), pageCount: pageIndex + 1 } : item));
+              setCustom(previous => previous.map(item => item.id === id ? { ...item, pages: [...(item.pages || (item.text ? [item.text] : [])), scannedText], locations: [...(item.locations || []), location], text: `${item.text}\n\n${scannedText}`.trim().slice(0, 120000), pageCount: pageIndex + 1, originalType: "image" } : item));
               setPageByDoc(previous => ({ ...previous, [id]: pageIndex }));
               setSavedNotice(`${t("photoPage")} · ${location}`);
               setShowAdd(false); setFile(null); setImportStatus(""); setPaperPageNumber(""); setPaperTargetId(null);
@@ -1063,13 +1167,21 @@ export default function Reader() {
       <article className={s.paper}>
         <section className={s.bookmarkBar} aria-label="Reading habit">
           {ready ? <>
+          <div className={s.resumeCard}>
+            <small>{t("continueHeading")}</small>
+            <strong>{resumeBook.title}</strong>
+            <span>{resumeBook.kind === "paper" && paperProgress[resumeBook.id] ? `${t("page")} ${paperProgress[resumeBook.id]}` : resumePlace ? `${resumeBook.pages ? `${t("page")} ${(resumePlace.page ?? 0) + 1}, ` : ""}${t("dailyParagraph")} ${resumePlace.paragraph + 1}` : t("startOneParagraph")}</span>
+            {resumePlace?.curiosity && <p>{t("yourQuestionShort")}: {resumePlace.curiosity}</p>}
+            <button type="button" className={s.primary} onClick={resumeLatest}>{t("continueReading")} · {resumeBook.title} →</button>
+          </div>
           <div className={s.dailyPanel}>
             <div className={s.dailyHeading}><small>{t("pannaDaily")}</small><strong>{readingDays.includes(todayKey) ? t("dailyDone") : comeback ? t("comebackTitle") : t("dailyReady")}</strong></div>
             <label className={s.interestSetting}>{t("dailyInterests")}<input value={interests} onChange={event => setInterests(event.target.value.slice(0, 120))} placeholder={t("dailyInterestsPlaceholder")} maxLength={120} /></label>
             {suggestedBook && suggestedBook.id !== selected.id && <p>{t("dailyPick")}: <b>{suggestedBook.title}</b> <button type="button" className={s.secondary} onClick={() => selectReading(suggestedBook.id)}>{t("dailyOpenPick")}</button></p>}
             {comeback && <p>{t("comebackHint")}</p>}
-            <p><b>{dailyMinutes} {t("minutes")}</b> · {t("dailyThrough")} {selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${dailyTarget.endPage + 1}, ` : ""}{t("dailyParagraph")} {dailyTarget.endParagraph + 1}</p>
-            <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{t("dailyStart")} →</button>{dailyMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}<button type="button" className={s.secondary} onClick={() => void listenDaily()}>{readingAudio ? t("stopAudio") : t("listenDaily")}</button></div>
+            {selected.kind === "paper" && !selected.text ? <p>{t("paperDailyPrompt")}</p> : <p><b>{dailyMinutes} {t("minutes")}</b> · {t("dailyThrough")} {selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${dailyTarget.endPage + 1}, ` : ""}{t("dailyParagraph")} {dailyTarget.endParagraph + 1}</p>}
+            {selected.kind === "paper" && !selected.text ? <button type="button" className={s.primary} onClick={continueReading}>{t("paperStart")} →</button> : <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{t("dailyStart")} →</button>{dailyMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}<button type="button" className={s.secondary} onClick={() => void listenDaily()}>{readingAudio ? t("stopAudio") : t("readAlong")}</button></div>}
+            <details className={s.readingCue}><summary>{t("cueTitle")}</summary><label>{t("cueAfter")} <input value={readingCue.routine} onChange={event => setReadingCue(previous => ({ ...previous, routine: event.target.value.slice(0, 80) }))} placeholder={t("cuePlaceholder")} maxLength={80} /></label><label>{t("cueReadFor")} <select value={readingCue.minutes} onChange={event => setReadingCue(previous => ({ ...previous, minutes: Number(event.target.value) }))}>{[5, 10, 15].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label>{readingCue.routine.trim() && <p>{t("cueAfter")} {readingCue.routine.trim()}, {t("cueReadFor")} {readingCue.minutes} {t("minutes")}.</p>}</details>
             <div className={s.dailyStats}><span><b>{daysThisWeek}/7</b> {t("readingDays")}</span><span><b>{streak}</b> {t("dailyStreak")}</span></div>
             <details className={s.weeklyReport}><summary>{t("weeklyReport")}</summary><p>{t("weeklyDays")}: <b>{weeklyReport.days}/7</b> · {t("weeklyPrevious")}: {weeklyReport.previousDays}/7</p><p>{t("weeklySessions")}: {weeklyReport.sessions} · {t("weeklyBooks")}: {weeklyReport.books}</p></details>
             <details className={s.reminderSettings}><summary>{t("reminderSettings")}</summary>{account ? <><label><input type="checkbox" checked={Boolean(reminder?.enabled)} onChange={event => setReminder({ enabled: event.target.checked, timeZone: browserTimeZone, hour: reminder?.hour ?? null })} />{t("reminderOptIn")}</label>{reminder?.enabled && <label>{t("reminderTime")}<select value={reminder.hour ?? "auto"} onChange={event => setReminder(previous => ({ enabled: true, timeZone: previous?.timeZone || browserTimeZone, hour: event.target.value === "auto" ? null : Number(event.target.value) }))}><option value="auto">{t("reminderSuggested")} · {new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, reminderSuggestion))}</option>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, hour))}</option>)}</select><small>{reminderZone}</small></label>}{!remindersAvailable && <p>{t("reminderSetupPending")}</p>}</> : <p>{t("reminderSignIn")} <a href="/auth">{t("accountAction")}</a></p>}</details>
@@ -1120,6 +1232,8 @@ export default function Reader() {
         </section>}
         {returnBrief && <section className={s.returnBrief} aria-label={t("returnBrief")}><small>SARVAM 105B · {t("returnBrief")}</small><p>{returnBrief.recap}</p><div><strong>{t("returnQuestion")}</strong><span>{returnBrief.returnQuestion}</span></div><div><strong>{t("nextSmallStep")}</strong><span>{returnBrief.nextStep}</span></div><footer><span>{t("returnSource")}</span><button className={s.primary} onClick={continueReading}>{t("continueReading")} →</button></footer></section>}
         {savedNotice && <p className={s.savedNotice} role="status">{savedNotice}</p>}
+        {recentSession && <p className={s.nextStep}>{t("nextStepLabel")}: {selected.kind === "paper" ? `${t("continueAfterPage")} ${paperProgress[selected.id] || 1}` : `${t("continueFrom")} ${selected.pages ? `${t("page")} ${recentSession.endPage + 1}, ` : ""}${t("dailyParagraph")} ${recentSession.endParagraph + 1}`}. {recentSession.curiosity && `${t("keepQuestion")}: ${recentSession.curiosity}`}</p>}
+        {selected.kind === "paper" && <form id="paper-tracker" className={s.paperTracker} onSubmit={savePaperProgress}><strong>{t("paperTracker")}</strong><p>{t("currentPageLabel")}: {paperProgress[selected.id] || 1}{selected.paperTotalPages ? ` ${t("of")} ${selected.paperTotalPages}` : ""}</p><label>{t("pageReached")} <input type="number" min={1} max={selected.paperTotalPages || 10000} value={paperPageDraft} onChange={event => setPaperPageDraft(event.target.value)} placeholder={String(paperProgress[selected.id] || 1)} required /></label><button className={s.secondary}>{t("savePageNumber")}</button><button type="button" className={s.secondary} onClick={() => openAdd("paper", selected.id)}>{t("photographPage")}</button></form>}
         {bookmark?.curiosity && resumedBookmarkAt === bookmark.savedAt && <div className={s.activeQuestion}><small>{t("readingWithQuestion")}</small><p>{bookmark.curiosity}</p></div>}
         {recentSession?.sourceExcerpt && recentSession.sourceExcerpt.length >= 80 && <section className={s.practiceCard} aria-label={t("optionalUnderstanding")}>
           <small>{t("optionalUnderstanding")}</small>
@@ -1151,15 +1265,19 @@ export default function Reader() {
             {!selected.pages && <button className={s.readLanguage} disabled={translatingPage} onClick={() => readTranslated ? setReadTranslated(false) : translateCurrentPage()}>{translatingPage ? t("translatingPage") : readTranslated ? t("showSourceText") : t("readInLanguage")}</button>}
             {readTranslated && uiLanguage !== "en-IN" && <fieldset className={s.scriptSwitch}><legend>{t("scriptChoice")}</legend><button type="button" aria-pressed={pageScript === "native"} disabled={translatingPage} onClick={() => translateCurrentPage("native")}>{t("nativeScript")}</button><button type="button" aria-pressed={pageScript === "roman"} disabled={translatingPage} onClick={() => translateCurrentPage("roman")}>{t("romanScript")}</button></fieldset>}
             <div>
-              <button aria-label="Decrease text size" disabled={scale <= -2} onClick={() => setScale(scale - 1)}>A−</button>
-              <button aria-label="Increase text size" disabled={scale >= 3} onClick={() => setScale(scale + 1)}>A+</button>
+              <button aria-label="Decrease text size" disabled={comfort.fontSize <= -2} onClick={() => setComfort(previous => ({ ...previous, fontSize: previous.fontSize - 1 }))}>A−</button>
+              <button aria-label="Increase text size" disabled={comfort.fontSize >= 4} onClick={() => setComfort(previous => ({ ...previous, fontSize: previous.fontSize + 1 }))}>A+</button>
             </div>
           </div>
+          <details className={s.comfortControls}><summary>{t("appearance")}</summary><div><label>{t("spacing")} <select value={comfort.lineSpacing} onChange={event => setComfort(previous => ({ ...previous, lineSpacing: Number(event.target.value) }))}><option value={1.5}>{t("compact")}</option><option value={1.8}>{t("comfortable")}</option><option value={2.1}>{t("spacious")}</option></select></label><label>{t("width")} <select value={comfort.width} onChange={event => setComfort(previous => ({ ...previous, width: event.target.value as ReaderComfort["width"] }))}><option value="narrow">{t("narrow")}</option><option value="wide">{t("wide")}</option></select></label><label>{t("font")} <select value={comfort.font} onChange={event => setComfort(previous => ({ ...previous, font: event.target.value as ReaderComfort["font"] }))}><option value="serif">{t("bookFont")}</option><option value="sans">{t("simpleFont")}</option></select></label><label>{t("background")} <select value={comfort.theme} onChange={event => setComfort(previous => ({ ...previous, theme: event.target.value as ReaderComfort["theme"] }))}><option value="paper">{t("paperTheme")}</option><option value="light">{t("lightTheme")}</option><option value="dark">{t("darkTheme")}</option></select></label></div></details>
+          {selectedText && <button type="button" className={s.inlineHelpButton} onClick={() => void explainInline(selectedText)}>{t("explainSelection")}: “{selectedText.slice(0, 50)}”</button>}
           <div>
             <h1 className={hindi ? "font-deva" : selected.language === "English" ? accent.className : "font-editorial"}>{selected.title}</h1>
-            <div id="reading-copy" data-language={selected.language} className={`reader-copy ${s.copy} ${pageTranslation ? s.bilingualReading : ""}`} onMouseUp={captureSelection} onTouchEnd={captureSelection} style={{fontSize: `calc(${hindi ? "1.18rem" : "1.35rem"} + ${scale * 2}px)`}}>
-              {pageText.split(/\n\s*\n/).map((paragraph, index) => pageTranslation ? <div className={s.bilingualPair} key={index}><div><small>{t("bilingualSource")}</small><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small>{t("dailyTargetMarker")}</small>}</div><div><small>{t("bilingualTranslation")} · {productLanguages.find(([code]) => code === uiLanguage)?.[1]}</small><p lang={uiLanguage}>{pageTranslation.paragraphs[index] || ""}</p></div></div> : <div key={index}><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small className={s.dailyTargetLabel}>{t("dailyTargetMarker")}</small>}</div>)}
+            <div id="reading-copy" data-language={selected.language} data-theme={comfort.theme} className={`reader-copy ${s.copy} ${pageTranslation ? s.bilingualReading : ""}`} onMouseUp={captureSelection} onTouchEnd={captureSelection} style={{fontSize: `calc(${hindi ? "1.18rem" : "1.35rem"} + ${comfort.fontSize * 2}px)`, lineHeight: comfort.lineSpacing, maxWidth: comfort.width === "narrow" ? 620 : 860, fontFamily: comfort.font === "sans" ? "system-ui, sans-serif" : undefined}}>
+              {!pageText.trim() && selected.kind === "paper" && <p>{t("paperReady")}</p>}
+              {pageText.split(/\n\s*\n/).map((paragraph, index) => pageTranslation ? <div className={s.bilingualPair} key={index}><div><small>{t("bilingualSource")}</small><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={readAlongPosition?.page === currentPage && readAlongPosition.paragraph === index ? s.readAlongActive : dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p><button type="button" className={s.paragraphHelp} disabled={helpBusy} onClick={() => void explainInline(paragraph)}>{helpBusy ? t("explaining") : t("explainParagraph")}</button>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small>{t("dailyTargetMarker")}</small>}</div><div><small>{t("bilingualTranslation")} · {productLanguages.find(([code]) => code === uiLanguage)?.[1]}</small><p lang={uiLanguage}>{pageTranslation.paragraphs[index] || ""}</p></div></div> : <div key={index}><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={readAlongPosition?.page === currentPage && readAlongPosition.paragraph === index ? s.readAlongActive : dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p><button type="button" className={s.paragraphHelp} disabled={helpBusy} onClick={() => void explainInline(paragraph)}>{helpBusy ? t("explaining") : t("explainParagraph")}</button>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small className={s.dailyTargetLabel}>{t("dailyTargetMarker")}</small>}</div>)}
             </div>
+            {help && <div className={s.inlineHelp} role="status"><small>{t("helpWithPassage")}</small><strong>{help.source.slice(0, 140)}</strong><p>{help.reply || t("explaining")}</p><button type="button" onClick={() => setHelp(null)}>{t("close")}</button></div>}
           </div>
           <footer>
             <button className={finished ? s.secondary : s.primary} onClick={() => setCompletedIds(previous => previous.includes(selected.id) ? previous.filter(id => id !== selected.id) : [...previous, selected.id])}>
@@ -1261,13 +1379,14 @@ export default function Reader() {
       <form onSubmit={addTab === "paste" ? addPasted : addTab === "kindle" ? importKindle : importFile}>
         {addTab !== "kindle" && !paperTargetId && <label>{t("title")} {addTab === "upload" && `(${t("optional")})`}<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder={addTab === "upload" ? t("fileNamePlaceholder") : t("titlePlaceholder")} /></label>}
         {addTab === "paste" ? <label>{t("yourPassage")}<textarea value={pastedText} onChange={event => setPastedText(event.target.value)} rows={7} maxLength={16000} placeholder={t("passagePlaceholder")} /></label> : <>
-          <label>{addTab === "kindle" ? t("kindleFile") : addTab === "paper" ? t("photoPage") : "PDF, PNG, JPG or TXT"}<input key={`${addTab}-${String(showAdd)}`} type="file" accept={addTab === "kindle" ? ".txt,text/plain" : addTab === "paper" ? ".png,.jpg,.jpeg,image/png,image/jpeg" : ".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain"} capture={addTab === "paper" ? "environment" : undefined} onChange={event => setFile(event.target.files?.[0] || null)} /></label>
-          {addTab === "paper" && <label>{t("pageNumber")} ({t("optional")})<input type="text" inputMode="numeric" maxLength={12} value={paperPageNumber} onChange={event => setPaperPageNumber(event.target.value)} placeholder="42" /></label>}
-          {addTab !== "kindle" && <label>{t("uploadLanguage")}<select value={language} onChange={event => setLanguage(event.target.value)}>{languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>}
+          <label>{addTab === "kindle" ? t("kindleFile") : addTab === "paper" ? t("paperPhotoOptional") : t("uploadFormats")}<input key={`${addTab}-${String(showAdd)}`} type="file" accept={addTab === "kindle" ? ".txt,text/plain" : addTab === "paper" ? ".png,.jpg,.jpeg,image/png,image/jpeg" : ".epub,.pdf,.png,.jpg,.jpeg,.txt,application/epub+zip,application/pdf,image/png,image/jpeg,text/plain"} capture={addTab === "paper" ? "environment" : undefined} onChange={event => setFile(event.target.files?.[0] || null)} /></label>
+          {addTab === "paper" && file && <label>{t("pageNumber")} ({t("optional")})<input type="text" inputMode="numeric" maxLength={12} value={paperPageNumber} onChange={event => setPaperPageNumber(event.target.value)} placeholder="42" /></label>}
+          {addTab === "paper" && !paperTargetId && <label>{t("totalPages")} ({t("optional")})<input type="number" min={1} max={10000} value={paperTotalPages} onChange={event => setPaperTotalPages(event.target.value)} placeholder="300" /></label>}
+          {addTab !== "kindle" && (addTab !== "paper" || file) && <label>{t("uploadLanguage")}<select value={language} onChange={event => setLanguage(event.target.value)}>{languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>}
           <p>{t(addTab === "kindle" ? "kindleImportTip" : addTab === "paper" ? "paperPageTip" : "uploadTip")}</p>
         </>}
         {error && showAdd && <p role="alert">{error}</p>}
-        <button disabled={busy || (addTab !== "paste" && !file)} className={s.primary}>{busy ? t("adding") : `${t("add")} →`}</button>
+        <button disabled={busy || (addTab !== "paste" && addTab !== "paper" && !file) || (addTab === "paper" && !file && (!title.trim() || Boolean(paperTargetId)))} className={s.primary}>{busy ? t("adding") : `${t("add")} →`}</button>
         {importStatus && <p role="status">{importStatus}</p>}
       </form>
     </dialog>

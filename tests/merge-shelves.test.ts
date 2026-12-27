@@ -23,3 +23,14 @@ test("merges progress and remaps document and original-file collisions", () => {
 test("a saved reading session is enough to identify a guest shelf", () => {
   assert.equal(hasReading({ readingSessions: [{ documentId: "sample", startedAt: 1, endedAt: 2, startPage: 0, startParagraph: 0, endPage: 0, endParagraph: 1 }] }), true);
 });
+
+test("merges a paper page and reader preferences with a remapped book", () => {
+  const result = mergeShelves(
+    { custom: [{ id: "same", title: "Account", author: "A", language: "English", source: "PDF", text: "A" }] },
+    { custom: [{ id: "same", title: "Paper", author: "B", language: "English", source: "Paper", text: "", kind: "paper", paperTotalPages: 200 }], paperProgress: { same: 42 }, readingCue: { routine: "finish tea", minutes: 5 }, comfort: { fontSize: 1, lineSpacing: 2.1, width: "narrow", theme: "dark", font: "sans" } },
+    () => "paper-id",
+  );
+  assert.equal(result.state.paperProgress?.["paper-id"], 42);
+  assert.equal(result.state.readingCue?.routine, "finish tea");
+  assert.equal(result.state.comfort?.theme, "dark");
+});

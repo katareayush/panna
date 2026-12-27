@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { verifiedReadingDays } from "./daily-reading.ts";
-import type { ChatMessage, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "./types";
+import type { ChatMessage, ReaderComfort, ReadingCue, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "./types";
 
 export type ShelfState = {
   custom?: ReadingDocument[];
@@ -19,6 +19,9 @@ export type ShelfState = {
   recallAttempts?: RecallAttempt[];
   uiLanguage?: string;
   interests?: string;
+  readingCue?: ReadingCue;
+  comfort?: ReaderComfort;
+  paperProgress?: Record<string, number>;
 };
 
 export class ShelfMergeError extends Error {
@@ -27,7 +30,7 @@ export class ShelfMergeError extends Error {
 }
 
 export function hasReading(state: ShelfState) {
-  return Boolean(state.custom?.length || state.cards?.length || state.recallAttempts?.length || state.readingSessions?.length || Object.keys(state.readingGoals || {}).length || Object.keys(state.bookmarks || {}).length || state.completedIds?.length || state.readingDays?.length || Object.keys(state.messagesByDoc || {}).length || Object.keys(state.pageByDoc || {}).length || state.reminder?.enabled);
+  return Boolean(state.custom?.length || state.cards?.length || state.recallAttempts?.length || state.readingSessions?.length || Object.keys(state.readingGoals || {}).length || Object.keys(state.bookmarks || {}).length || state.completedIds?.length || state.readingDays?.length || Object.keys(state.messagesByDoc || {}).length || Object.keys(state.pageByDoc || {}).length || Object.keys(state.paperProgress || {}).length || state.reminder?.enabled || state.readingCue?.routine);
 }
 
 export function mergeShelves(account: ShelfState, guest: ShelfState, newId: () => string = randomUUID) {
@@ -85,6 +88,9 @@ export function mergeShelves(account: ShelfState, guest: ShelfState, newId: () =
     recallAttempts: [...(account.recallAttempts || []), ...(guest.recallAttempts || []).map(attempt => ({ ...attempt, documentId: docId(attempt.documentId) }))].sort((a, b) => a.answeredAt - b.answeredAt).slice(-120),
     uiLanguage: account.uiLanguage || guest.uiLanguage,
     interests: account.interests || guest.interests,
+    readingCue: account.readingCue?.routine ? account.readingCue : guest.readingCue,
+    comfort: account.comfort || guest.comfort,
+    paperProgress: { ...Object.fromEntries(Object.entries(guest.paperProgress || {}).map(([id, page]) => [docId(id), page])), ...account.paperProgress },
   };
   return { state, fileId: (id: string) => {
     const [base, ...suffix] = id.split(":");
