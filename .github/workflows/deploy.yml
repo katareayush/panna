@@ -55,3 +55,4 @@ jobs:
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@3.6.175.125 "bash -s -- '${GITHUB_SHA}' '${GITHUB_RUN_ID}'" < deploy/deploy-remote.sh
           curl --fail --silent --show-error --retry 5 --retry-delay 2 https://panna.katareayush.com/api/health
           curl --fail --silent --show-error --output /dev/null https://panna.katareayush.com/read
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@3.6.175.125 'sudo -n docker exec panna node /app/scripts/check-reminders.mjs'

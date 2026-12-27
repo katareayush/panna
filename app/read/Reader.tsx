@@ -78,6 +78,12 @@ export default function Reader() {
   const [browserTimeZone, setBrowserTimeZone] = useState("UTC");
   const [remindersAvailable, setRemindersAvailable] = useState(false);
   const [habitObstacle, setHabitObstacle] = useState("");
+  const [feedbackCategory, setFeedbackCategory] = useState("stuck");
+  const [feedbackStage, setFeedbackStage] = useState("daily");
+  const [feedbackNote, setFeedbackNote] = useState("");
+  const [feedbackContact, setFeedbackContact] = useState(false);
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [feedbackStatus, setFeedbackStatus] = useState("");
   const [interests, setInterests] = useState("");
   const [syncRevision, setSyncRevision] = useState(0);
   const [coachAdvice, setCoachAdvice] = useState<{ message: string; nextAction: string; goalMinutes: number } | null>(null);
@@ -538,6 +544,19 @@ export default function Reader() {
     setActiveDailyMinutes(minutes);
     setDailyMode(true);
     continueReading();
+  }
+
+  async function sendPilotFeedback(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (feedbackBusy || feedbackNote.trim().length < 5) return;
+    setFeedbackBusy(true); setFeedbackStatus("");
+    try {
+      const response = await fetch("/api/pilot-feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ category: feedbackCategory, stage: feedbackStage, note: feedbackNote.trim(), contactAllowed: feedbackContact }) });
+      const result = await response.json() as { saved?: boolean; error?: string };
+      if (!response.ok || !result.saved) throw new Error(result.error || t("pilotFeedbackError"));
+      setFeedbackNote(""); setFeedbackContact(false); setFeedbackStatus(t("pilotFeedbackSaved"));
+    } catch (cause) { setFeedbackStatus(cause instanceof Error ? cause.message : t("pilotFeedbackError")); }
+    finally { setFeedbackBusy(false); }
   }
 
   async function askHabitCoach() {
@@ -1056,6 +1075,14 @@ export default function Reader() {
             <details className={s.reminderSettings}><summary>{t("reminderSettings")}</summary>{account ? <><label><input type="checkbox" checked={Boolean(reminder?.enabled)} onChange={event => setReminder({ enabled: event.target.checked, timeZone: browserTimeZone, hour: reminder?.hour ?? null })} />{t("reminderOptIn")}</label>{reminder?.enabled && <label>{t("reminderTime")}<select value={reminder.hour ?? "auto"} onChange={event => setReminder(previous => ({ enabled: true, timeZone: previous?.timeZone || browserTimeZone, hour: event.target.value === "auto" ? null : Number(event.target.value) }))}><option value="auto">{t("reminderSuggested")} · {new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, reminderSuggestion))}</option>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, hour))}</option>)}</select><small>{reminderZone}</small></label>}{!remindersAvailable && <p>{t("reminderSetupPending")}</p>}</> : <p>{t("reminderSignIn")} <a href="/auth">{t("accountAction")}</a></p>}</details>
             <details className={s.habitCoach}><summary>{t("habitCoach")}</summary><label>{t("habitObstacle")}<select value={habitObstacle} onChange={event => { setHabitObstacle(event.target.value); setCoachAdvice(null); }}><option value="">{t("habitChoose")}</option><option value="forget">{t("habitForget")}</option><option value="time">{t("habitTime")}</option><option value="overwhelmed">{t("habitOverwhelmed")}</option><option value="interest">{t("habitInterest")}</option></select></label><button type="button" className={s.secondary} disabled={!habitObstacle || coachBusy} onClick={() => void askHabitCoach()}>{coachBusy ? t("thinking") : t("habitAsk")}</button>{coachAdvice && <div><p>{coachAdvice.message}</p><p><b>{t("habitNext")}</b> {coachAdvice.nextAction}</p><button type="button" className={s.secondary} onClick={() => { setReadingGoals(previous => ({ ...previous, [selected.id]: coachAdvice.goalMinutes })); setCoachAdvice(null); }}>{t("habitUseGoal")} · {coachAdvice.goalMinutes} {t("minutes")}</button></div>}</details>
             <details className={s.dailyCalendar}><summary>{t("dailyCalendar")}</summary><div>{monthTrail.map(item => <span key={item.key} className={readingDays.includes(item.key) ? s.activeCalendarDay : undefined} title={item.label} aria-label={`${item.label}: ${readingDays.includes(item.key) ? "read" : "not recorded"}`}>{Number(item.key.slice(-2))}</span>)}</div><p>{t("dailyCountNote")}</p></details>
+            <details className={s.pilotFeedback}><summary>{t("pilotFeedbackTitle")}</summary><form onSubmit={event => void sendPilotFeedback(event)}>
+              <label>{t("pilotFeedbackKind")}<select value={feedbackCategory} onChange={event => setFeedbackCategory(event.target.value)}><option value="stuck">{t("pilotFeedbackStuck")}</option><option value="worked">{t("pilotFeedbackWorked")}</option><option value="idea">{t("pilotFeedbackIdea")}</option></select></label>
+              <label>{t("pilotFeedbackWhere")}<select value={feedbackStage} onChange={event => setFeedbackStage(event.target.value)}><option value="getting_started">{t("pilotStageStart")}</option><option value="daily">{t("pilotStageDaily")}</option><option value="reading">{t("pilotStageReading")}</option><option value="returning">{t("pilotStageReturn")}</option><option value="reminder">{t("pilotStageReminder")}</option><option value="offline">{t("pilotStageOffline")}</option><option value="other">{t("pilotStageOther")}</option></select></label>
+              <label>{t("pilotFeedbackPrompt")}<textarea value={feedbackNote} onChange={event => setFeedbackNote(event.target.value.slice(0, 1000))} minLength={5} maxLength={1000} rows={3} required /></label>
+              {account && <label className={s.pilotContact}><input type="checkbox" checked={feedbackContact} onChange={event => setFeedbackContact(event.target.checked)} />{t("pilotFeedbackContact")}</label>}
+              <button type="submit" className={s.secondary} disabled={feedbackBusy || feedbackNote.trim().length < 5}>{feedbackBusy ? t("pilotFeedbackSending") : t("pilotFeedbackSend")}</button>
+              {feedbackStatus && <p role="status">{feedbackStatus}</p>}
+            </form></details>
           </div>
           <div className={s.ritualTop}>
             <div className={s.ritualText}><small>{t("readingRitual")}</small><strong>{returningAfterBreak ? t("welcomeBack") : returningToBookmark ? t("pickUpThread") : bookmark ? t("readyWhenYouAre") : t("oneParagraphCounts")}</strong><span>{bookmark ? `${t("lastSaved")} ${new Date(bookmark.savedAt).toLocaleDateString()} · ${bookmark.externalLocation || (bookmark.page !== undefined && selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${bookmark.page + 1}` : `¶ ${bookmark.paragraph + 1}`)}` : t("readThenSave")}</span><span>{sessionsForBook.length} {t("sessionsWithBook")} · {daysThisWeek} {t("daysInWeek")}</span></div>

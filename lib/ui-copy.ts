@@ -1,4 +1,4 @@
-export const uiCopyVersion = 36;
+export const uiCopyVersion = 37;
 
 export const uiCopy = {
   shelf: "My shelf",
@@ -85,6 +85,25 @@ export const uiCopy = {
   readingRitual: "YOUR READING RITUAL",
   pannaDaily: "PANNA DAILY",
   dailyInterests: "What would you like to read about?",
+  pilotFeedbackTitle: "Tell us how reading went",
+  pilotFeedbackKind: "What happened?",
+  pilotFeedbackStuck: "I got stuck",
+  pilotFeedbackWorked: "Something worked well",
+  pilotFeedbackIdea: "I have an idea",
+  pilotFeedbackWhere: "Where?",
+  pilotStageStart: "Getting started",
+  pilotStageDaily: "Panna Daily",
+  pilotStageReading: "While reading",
+  pilotStageReturn: "Coming back",
+  pilotStageReminder: "Reminders",
+  pilotStageOffline: "Offline reading",
+  pilotStageOther: "Somewhere else",
+  pilotFeedbackPrompt: "Tell us what happened",
+  pilotFeedbackContact: "You may contact me about this feedback",
+  pilotFeedbackSend: "Send feedback",
+  pilotFeedbackSending: "Sending…",
+  pilotFeedbackSaved: "Thank you. Your feedback was saved.",
+  pilotFeedbackError: "Could not save feedback. Please try again.",
   dailyInterestsPlaceholder: "e.g. science, history, poetry",
   dailyPick: "Suggested from your shelf",
   dailyOpenPick: "Open this read",

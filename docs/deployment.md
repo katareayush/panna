@@ -51,6 +51,8 @@ Reader state and original files remain in Neon during instance replacement.
 
 Run `npm run metrics:reading` from a checkout with a valid Neon database URL. The command outputs aggregate **Weekly Active Reading Days per User**: qualifying reading days in the trailing seven days divided by readers with at least one qualifying reading day in the trailing 28 days. It also outputs the weekly reader count and days per weekly reader. Dates use UTC. The command reads only day and session fields and does not print reader identifiers or reading content. On the production instance, use the builder image with the production environment file: `sudo docker run --rm --env-file /etc/panna/panna.env panna-migrate:<deployed-sha> node scripts/reading-metrics.mjs`.
 
+For a pilot summary, run `npm run pilot:report`. Add `-- --feedback` to include readers' written reports; keep that output private. The production builder image can run the same `scripts/pilot-report.mjs` command. See [the pilot guide](pilot.md).
+
 ## Reading reminders
 
 Email reminders are opt-in for signed-in readers. Set `RESEND_API_KEY` to a sending-only Resend key and `PANNA_REMINDER_FROM` to a sender on the verified domain, such as `Panna <reading@panna.katareayush.com>`. These are separate from Neon Auth's SMTP credentials. The reminder job checks the reader's chosen or learned local hour, skips days already read, and uses a per-reader, per-day idempotency key.

@@ -18,6 +18,8 @@ export async function POST(request: Request) {
       WHERE a.email IS NOT NULL AND l.state->'reminder'->>'enabled' = 'true'`;
     let sent = 0;
     let failed = 0;
+    let eligible = 0;
+    const dryRun = new URL(request.url).searchParams.get("dryRun") === "1";
     const now = new Date();
     for (const reader of readers) {
       const state = reader.state as ShelfState;
@@ -25,6 +27,8 @@ export async function POST(request: Request) {
       const days = verifiedReadingDays(Array.isArray(state.readingDays) ? state.readingDays : [], sessions, state.readingDayVersion);
       const day = reminderDay(state.reminder, days, sessions, now);
       if (!day || day === reader.last_reminder_day) continue;
+      eligible++;
+      if (dryRun) continue;
       const book = [...samples, ...(state.custom || [])].find(item => item.id === state.selectedId);
       const title = book?.title?.slice(0, 120);
       const comeback = days.length > 0 && new Date(day).getTime() - new Date(days.at(-1)!).getTime() >= 3 * 86_400_000;
@@ -40,7 +44,7 @@ export async function POST(request: Request) {
       await sql`UPDATE reader_accounts SET last_reminder_day = ${day}::date WHERE reader_id = ${reader.reader_id}::uuid`;
       sent++;
     }
-    return NextResponse.json({ sent, failed });
+    return NextResponse.json({ sent, failed, ...(dryRun ? { eligible, dryRun: true } : {}) });
   } catch {
     return NextResponse.json({ error: "Could not deliver reading reminders." }, { status: 503 });
   }

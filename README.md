@@ -55,3 +55,4 @@ The production Docker image and deployment steps are in [docs/deployment.md](doc
 Panna helps multilingual readers continue books and remember what mattered to them. The core loop is: open a book or page, read in a comfortable language, save a place and a thought, then return to continue and recall. Payments and paywalls are outside the current product scope.
 
 The longer term plan and validation questions are in [docs/product-direction.md](docs/product-direction.md).
+The seven-day reader pilot, task checklist, and private report instructions are in [docs/pilot.md](docs/pilot.md).
