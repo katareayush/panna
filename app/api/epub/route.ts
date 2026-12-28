@@ -68,6 +68,7 @@ export async function POST(request: Request) {
       if (id && href && (type === "application/xhtml+xml" || type === "text/html")) manifest.set(id, href);
     }
     const pages: string[] = [];
+    const chapterTitles: string[] = [];
     let total = 0;
     const base = path.posix.dirname(root);
     for (const item of named(packageDocument, "itemref").slice(0, 300)) {
@@ -100,9 +101,10 @@ export async function POST(request: Request) {
       total += text.length;
       if (total > 120_000) throw new Error("This EPUB is too long for the current shelf limit (120,000 characters).");
       pages.push(text);
+      chapterTitles.push(Array.from(chapter.getElementsByTagName("*")).find(element => /^h[1-6]$/.test(element.localName || ""))?.textContent?.replace(/\s+/g, " ").trim().slice(0, 100) || `Chapter ${pages.length}`);
     }
     if (total < 80) throw new Error("This EPUB contains too little readable text.");
-    return Response.json({ pages, title: named(packageDocument, "title")[0]?.textContent?.trim().slice(0, 100) || "", author: named(packageDocument, "creator")[0]?.textContent?.trim().slice(0, 100) || "" });
+    return Response.json({ pages, chapterTitles, title: named(packageDocument, "title")[0]?.textContent?.trim().slice(0, 100) || "", author: named(packageDocument, "creator")[0]?.textContent?.trim().slice(0, 100) || "" });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Could not read this EPUB." }, { status: 400 });
   }

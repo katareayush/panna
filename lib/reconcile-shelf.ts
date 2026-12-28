@@ -14,6 +14,7 @@ export function reconcileShelf(remote: ShelfState, local: ShelfState): ShelfStat
   for (const attempt of [...(remote.recallAttempts || []), ...(local.recallAttempts || [])]) {
     attempts.set(`${attempt.documentId}:${attempt.bookmarkSavedAt}:${attempt.answeredAt}`, attempt);
   }
+  const moments = new Map([...(remote.languageMoments || []), ...(local.languageMoments || [])].map(moment => [moment.id, moment]));
   return {
     ...remote, ...local,
     custom: [...new Map([...(remote.custom || []), ...(local.custom || [])].map(doc => [doc.id, doc])).values()].slice(0, 60),
@@ -31,5 +32,7 @@ export function reconcileShelf(remote: ShelfState, local: ShelfState): ShelfStat
     readingCue: local.readingCue?.routine ? local.readingCue : remote.readingCue,
     comfort: local.comfort || remote.comfort,
     paperProgress: { ...remote.paperProgress, ...local.paperProgress },
+    languageMoments: [...moments.values()].sort((a, b) => a.createdAt - b.createdAt).slice(-240),
+    audioSpeed: local.audioSpeed || remote.audioSpeed,
   };
 }

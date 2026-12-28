@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { verifiedReadingDays } from "./daily-reading.ts";
-import type { ChatMessage, ReaderComfort, ReadingCue, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "./types";
+import type { ChatMessage, LanguageMoment, ReaderComfort, ReadingCue, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "./types";
 
 export type ShelfState = {
   custom?: ReadingDocument[];
@@ -22,6 +22,8 @@ export type ShelfState = {
   readingCue?: ReadingCue;
   comfort?: ReaderComfort;
   paperProgress?: Record<string, number>;
+  languageMoments?: LanguageMoment[];
+  audioSpeed?: number;
 };
 
 export class ShelfMergeError extends Error {
@@ -30,7 +32,7 @@ export class ShelfMergeError extends Error {
 }
 
 export function hasReading(state: ShelfState) {
-  return Boolean(state.custom?.length || state.cards?.length || state.recallAttempts?.length || state.readingSessions?.length || Object.keys(state.readingGoals || {}).length || Object.keys(state.bookmarks || {}).length || state.completedIds?.length || state.readingDays?.length || Object.keys(state.messagesByDoc || {}).length || Object.keys(state.pageByDoc || {}).length || Object.keys(state.paperProgress || {}).length || state.reminder?.enabled || state.readingCue?.routine);
+  return Boolean(state.custom?.length || state.cards?.length || state.recallAttempts?.length || state.readingSessions?.length || state.languageMoments?.length || Object.keys(state.readingGoals || {}).length || Object.keys(state.bookmarks || {}).length || state.completedIds?.length || state.readingDays?.length || Object.keys(state.messagesByDoc || {}).length || Object.keys(state.pageByDoc || {}).length || Object.keys(state.paperProgress || {}).length || state.reminder?.enabled || state.readingCue?.routine);
 }
 
 export function mergeShelves(account: ShelfState, guest: ShelfState, newId: () => string = randomUUID) {
@@ -91,6 +93,8 @@ export function mergeShelves(account: ShelfState, guest: ShelfState, newId: () =
     readingCue: account.readingCue?.routine ? account.readingCue : guest.readingCue,
     comfort: account.comfort || guest.comfort,
     paperProgress: { ...Object.fromEntries(Object.entries(guest.paperProgress || {}).map(([id, page]) => [docId(id), page])), ...account.paperProgress },
+    languageMoments: [...(account.languageMoments || []), ...(guest.languageMoments || []).map(moment => ({ ...moment, documentId: docId(moment.documentId) }))].slice(-240),
+    audioSpeed: account.audioSpeed || guest.audioSpeed,
   };
   return { state, fileId: (id: string) => {
     const [base, ...suffix] = id.split(":");

@@ -11,6 +11,18 @@ export type ReadingDocument = {
   kind?: "kindle" | "paper";
   locations?: string[];
   paperTotalPages?: number;
+  chapters?: { title: string; startPage: number }[];
+};
+
+export type LanguageMoment = {
+  id: string;
+  documentId: string;
+  page: number;
+  paragraph: number;
+  source: string;
+  translation: string;
+  note: string;
+  createdAt: number;
 };
 
 export type ReaderComfort = { fontSize: number; lineSpacing: number; width: "narrow" | "wide"; theme: "paper" | "light" | "dark"; font: "serif" | "sans" };

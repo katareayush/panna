@@ -6,6 +6,7 @@ import { accent } from "../fonts";
 import Brand from "../Brand";
 import LanguagePicker from "../LanguagePicker";
 import PdfPage from "./PdfPage";
+import ReadingThread from "./ReadingThread";
 import s from "./reader.module.css";
 import { samples } from "../../lib/samples";
 import { deleteOriginal, loadOriginal, saveOriginal } from "../../lib/local-files";
@@ -17,14 +18,14 @@ import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/u
 import { authClient } from "../../lib/auth/client";
 import { dailyPick } from "../../lib/daily-pick";
 import { reconcileShelf } from "../../lib/reconcile-shelf";
-import type { ChatMessage, ReaderComfort, ReadingCue, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "../../lib/types";
+import type { ChatMessage, LanguageMoment, ReaderComfort, ReadingCue, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "../../lib/types";
 
 const storageKey = "panna:reader:v1";
 const dirtyKey = "panna:reader:pending-sync";
 const day = 24 * 60 * 60 * 1000;
 type TranslationScript = "native" | "roman";
 type PageTranslation = { paragraphs: string[]; translation: string };
-type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; readingDayVersion?: number; readingSessions?: ReadingSession[]; pageByDoc?: Record<string, number>; readingGoals?: Record<string, number>; reminder?: ReadingReminder; habitObstacle?: string; recallAttempts?: RecallAttempt[]; uiLanguage?: string; interests?: string; readingCue?: ReadingCue; comfort?: ReaderComfort; paperProgress?: Record<string, number> };
+type StoredShelf = { custom?: ReadingDocument[]; selectedId?: string; cards?: ReviewCard[]; messagesByDoc?: Record<string, ChatMessage[]>; completedIds?: string[]; bookmarks?: Record<string, ReadingBookmark>; readingDays?: string[]; readingDayVersion?: number; readingSessions?: ReadingSession[]; pageByDoc?: Record<string, number>; readingGoals?: Record<string, number>; reminder?: ReadingReminder; habitObstacle?: string; recallAttempts?: RecallAttempt[]; uiLanguage?: string; interests?: string; readingCue?: ReadingCue; comfort?: ReaderComfort; paperProgress?: Record<string, number>; languageMoments?: LanguageMoment[]; audioSpeed?: number };
 const defaultComfort: ReaderComfort = { fontSize: 0, lineSpacing: 1.8, width: "wide", theme: "paper", font: "serif" };
 const languages = [
   ["indic", "Auto detect"], ["hi-IN", "Hindi"], ["en-IN", "English"], ["ta-IN", "Tamil"],
@@ -64,7 +65,7 @@ function Icon({ name }: { name: keyof typeof paths }) {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
-export default function Reader({ view = "read" }: { view?: "read" | "profile" }) {
+export default function Reader({ view = "read" }: { view?: "read" | "profile" | "thread" }) {
   const [custom, setCustom] = useState<ReadingDocument[]>([]);
   const [selectedId, setSelectedId] = useState(samples[0].id);
   const [cards, setCards] = useState<ReviewCard[]>([]);
@@ -73,6 +74,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
   const [bookmarks, setBookmarks] = useState<Record<string, ReadingBookmark>>({});
   const [readingDays, setReadingDays] = useState<string[]>([]);
   const [readingSessions, setReadingSessions] = useState<ReadingSession[]>([]);
+  const [languageMoments, setLanguageMoments] = useState<LanguageMoment[]>([]);
   const [readingGoals, setReadingGoals] = useState<Record<string, number>>({});
   const [reminder, setReminder] = useState<ReadingReminder | undefined>();
   const [browserTimeZone, setBrowserTimeZone] = useState("UTC");
@@ -89,6 +91,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
   const [comfort, setComfort] = useState<ReaderComfort>(defaultComfort);
   const [paperProgress, setPaperProgress] = useState<Record<string, number>>({});
   const [paperPageDraft, setPaperPageDraft] = useState("");
+  const [paperThoughtDraft, setPaperThoughtDraft] = useState("");
   const [help, setHelp] = useState<{ source: string; reply: string } | null>(null);
   const [helpBusy, setHelpBusy] = useState(false);
   const [readAlongPosition, setReadAlongPosition] = useState<{ page: number; paragraph: number } | null>(null);
@@ -114,10 +117,14 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
   const [readingAudio, setReadingAudio] = useState(false);
   const [audioReady, setAudioReady] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
+  const [audioPaused, setAudioPaused] = useState(false);
+  const [audioSpeed, setAudioSpeed] = useState(1);
   const [selectedText, setSelectedText] = useState("");
   const [translationTarget, setTranslationTarget] = useState("hi-IN");
   const [translationScript, setTranslationScript] = useState<TranslationScript>("native");
   const [translation, setTranslation] = useState("");
+  const [translationNote, setTranslationNote] = useState("");
+  const [selectedLocation, setSelectedLocation] = useState<{ page: number; paragraph: number } | null>(null);
   const [translationBusy, setTranslationBusy] = useState(false);
   const [pageByDoc, setPageByDoc] = useState<Record<string, number>>({});
   const [showOriginal, setShowOriginal] = useState(false);
@@ -173,8 +180,10 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
   const audioProgress = useRef<{ documentId: string; startPage: number; startParagraph: number; page: number; paragraph: number; listenedMs: number } | null>(null);
   const audioStartGate = useRef<((start: boolean) => void) | null>(null);
   const audioToken = useRef(0);
+  const lastAudioParagraph = useRef<{ page: number; paragraph: number } | null>(null);
   const thread = useRef<HTMLDivElement>(null);
   const pendingSource = useRef<{ page: number; paragraph: number } | null>(null);
+  const openedThreadSource = useRef(false);
   const cloudReady = useRef(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const saveVersion = useRef(0);
@@ -249,6 +258,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
       if (stored.bookmarks && typeof stored.bookmarks === "object") setBookmarks(stored.bookmarks);
       setReadingDays(verifiedReadingDays(Array.isArray(stored.readingDays) ? stored.readingDays : [], Array.isArray(stored.readingSessions) ? stored.readingSessions : [], stored.readingDayVersion));
       if (Array.isArray(stored.readingSessions)) setReadingSessions(stored.readingSessions.filter((session): session is ReadingSession => Boolean(session && typeof session.documentId === "string" && typeof session.startedAt === "number" && typeof session.endedAt === "number" && typeof session.startPage === "number" && typeof session.endPage === "number")));
+      if (Array.isArray(stored.languageMoments)) setLanguageMoments(stored.languageMoments.filter((moment): moment is LanguageMoment => Boolean(moment && typeof moment.id === "string" && typeof moment.documentId === "string" && typeof moment.source === "string" && typeof moment.translation === "string")));
       if (stored.readingGoals && typeof stored.readingGoals === "object") setReadingGoals(stored.readingGoals);
       if (stored.reminder && typeof stored.reminder === "object") setReminder(stored.reminder);
       if (typeof stored.habitObstacle === "string") setHabitObstacle(stored.habitObstacle);
@@ -256,6 +266,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
       if (stored.readingCue && typeof stored.readingCue.routine === "string" && [5, 10, 15].includes(stored.readingCue.minutes)) setReadingCue(stored.readingCue);
       if (stored.comfort && typeof stored.comfort === "object") setComfort({ ...defaultComfort, ...stored.comfort });
       if (stored.paperProgress && typeof stored.paperProgress === "object") setPaperProgress(stored.paperProgress);
+      if ([0.75, 1, 1.25, 1.5].includes(Number(stored.audioSpeed))) setAudioSpeed(Number(stored.audioSpeed));
       if (Array.isArray(stored.recallAttempts)) setRecallAttempts(stored.recallAttempts.filter((attempt): attempt is RecallAttempt => Boolean(attempt && typeof attempt.documentId === "string" && typeof attempt.bookmarkSavedAt === "number" && typeof attempt.answeredAt === "number" && typeof attempt.answer === "string")));
       if (stored.pageByDoc && typeof stored.pageByDoc === "object") setPageByDoc(stored.pageByDoc);
       const preferred = localStorage.getItem("panna:language") || stored.uiLanguage;
@@ -270,7 +281,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
 
   useEffect(() => {
     if (!ready) return;
-    const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingDayVersion: 2, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage, interests, readingCue, comfort, paperProgress };
+    const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingDayVersion: 2, readingSessions, languageMoments, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage, interests, readingCue, comfort, paperProgress, audioSpeed };
     const serialized = JSON.stringify(snapshot);
     try { localStorage.setItem(storageKey, serialized); localStorage.setItem(dirtyKey, "1"); localStorage.setItem("panna:language", uiLanguage); }
     catch { setError("This browser could not save your reading. Try a smaller passage."); }
@@ -287,7 +298,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
       }).catch(() => { setSyncStatus("error"); });
     }, 600);
     return () => clearTimeout(timer);
-  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingSessions, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage, interests, readingCue, comfort, paperProgress, syncRevision]);
+  }, [ready, custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingSessions, languageMoments, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage, interests, readingCue, comfort, paperProgress, audioSpeed, syncRevision]);
 
   useEffect(() => {
     if (!ready) return;
@@ -311,6 +322,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
           if (merged.bookmarks) setBookmarks(merged.bookmarks);
           if (merged.readingDays) setReadingDays(merged.readingDays);
           if (merged.readingSessions) setReadingSessions(merged.readingSessions);
+          if (merged.languageMoments) setLanguageMoments(merged.languageMoments);
           if (merged.pageByDoc) setPageByDoc(merged.pageByDoc);
           if (merged.readingGoals) setReadingGoals(merged.readingGoals);
           if (merged.reminder) setReminder(merged.reminder);
@@ -319,6 +331,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
           if (merged.readingCue) setReadingCue(merged.readingCue);
           if (merged.comfort) setComfort(merged.comfort);
           if (merged.paperProgress) setPaperProgress(merged.paperProgress);
+          if (merged.audioSpeed) setAudioSpeed(merged.audioSpeed);
           if (merged.recallAttempts) setRecallAttempts(merged.recallAttempts);
         }
         cloudReady.current = true;
@@ -476,6 +489,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
       setBookmarks(previous => { const next = { ...previous }; delete next[id]; return next; });
       setRecallAttempts(previous => previous.filter(attempt => attempt.documentId !== id));
       setReadingSessions(previous => previous.filter(session => session.documentId !== id));
+      setLanguageMoments(previous => previous.filter(moment => moment.documentId !== id));
       setPageByDoc(previous => { const next = { ...previous }; delete next[id]; return next; });
       setPaperProgress(previous => { const next = { ...previous }; delete next[id]; return next; });
       setReadingGoals(previous => { const next = { ...previous }; delete next[id]; return next; });
@@ -506,6 +520,31 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
     pendingSource.current = null;
     requestAnimationFrame(() => document.getElementById(`reading-paragraph-${target.paragraph}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
   }, [currentPage, showOriginal, selected.id]);
+
+  useEffect(() => {
+    if (!ready || view !== "read" || openedThreadSource.current) return;
+    openedThreadSource.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const book = library.find(item => item.id === params.get("book"));
+    if (!book) return;
+    const page = Math.max(0, Math.min(Number(params.get("page")) || 0, (book.pages?.length || 1) - 1));
+    const paragraph = Math.max(0, Number(params.get("paragraph")) || 0);
+    setSelectedId(book.id);
+    setShowOriginal(false);
+    setPageByDoc(previous => ({ ...previous, [book.id]: page }));
+    if (params.has("paperPage")) { setPaperPageDraft(params.get("paperPage") || ""); requestAnimationFrame(() => document.getElementById("paper-tracker")?.scrollIntoView({ behavior: "smooth", block: "center" })); }
+    else {
+      pendingSource.current = { page, paragraph };
+      if (book.id === selected.id && currentPage === page && !showOriginal) {
+        requestAnimationFrame(() => {
+          pendingSource.current = null;
+          document.getElementById(`reading-paragraph-${paragraph}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+      }
+    }
+    if (params.get("recall") === "1") setRecallOpen(true);
+    window.history.replaceState(null, "", "/read");
+  }, [ready, view, library, selected.id, currentPage, showOriginal]);
 
   useEffect(() => () => {
     audioToken.current++;
@@ -723,7 +762,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
   function stopAudio() {
     const progress = audioProgress.current;
     if (progress) {
-      const partialMs = playingAudio.current && Number.isFinite(playingAudio.current.currentTime) ? playingAudio.current.currentTime * 1000 : 0;
+      const partialMs = playingAudio.current && Number.isFinite(playingAudio.current.currentTime) ? playingAudio.current.currentTime * 1000 / Math.max(0.75, playingAudio.current.playbackRate) : 0;
       const listenedMs = progress.listenedMs + partialMs;
       const reached = partialMs > 0 && readAlongPosition ? readAlongPosition : { page: progress.page, paragraph: progress.paragraph };
       const endedAt = Date.now();
@@ -748,13 +787,33 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
     setReadingAudio(false);
     setAudioReady(false);
     setAudioPlaying(false);
+    setAudioPaused(false);
     setReadAlongPosition(null);
+    lastAudioParagraph.current = null;
   }
 
   function playPreparedAudio() {
     const start = audioStartGate.current;
     audioStartGate.current = null;
     if (start) { setAudioReady(false); start(true); }
+  }
+
+  function pauseOrResumeAudio() {
+    const player = playingAudio.current;
+    if (!player || audioReady) return;
+    if (player.paused) { void player.play().then(() => { setAudioPaused(false); setAudioPlaying(true); }).catch(() => setError(t("audioUnavailable"))); }
+    else { player.pause(); setAudioPaused(true); setAudioPlaying(false); }
+  }
+
+  function jumpAudio(offset: number) {
+    const pages = selected.pages?.length ? selected.pages : [selected.text];
+    const current = lastAudioParagraph.current || { page: audioProgress.current?.page ?? currentPage, paragraph: audioProgress.current?.paragraph ?? 0 };
+    let page = current.page;
+    let paragraph = current.paragraph + offset;
+    while (paragraph < 0 && page > 0) { page--; paragraph = (pages[page] || "").split(/\n\s*\n/).length - 1; }
+    while (page < pages.length - 1 && paragraph >= (pages[page] || "").split(/\n\s*\n/).length) { page++; paragraph = 0; }
+    paragraph = Math.max(0, Math.min(paragraph, (pages[page] || "").split(/\n\s*\n/).length - 1));
+    void listenDaily(dailyReadingTarget(selected, page, paragraph, dailyMinutes));
   }
 
   async function waitForAudioStart(token: number) {
@@ -782,6 +841,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
       if (token !== audioToken.current) { URL.revokeObjectURL(url); return; }
       playingAudioUrl.current = url;
       const player = new Audio(url);
+      player.playbackRate = audioSpeed;
       playingAudio.current = player;
       player.onended = () => { if (token === audioToken.current) stopAudio(); };
       player.onerror = () => { if (token === audioToken.current) stopAudio(); };
@@ -789,9 +849,9 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
     } catch { if (token === audioToken.current) { stopAudio(); setError("Could not play this reply right now."); } }
   }
 
-  async function listenDaily() {
-    if (readingAudio) { stopAudio(); return; }
-    const target = dailyTarget;
+  async function listenDaily(targetOverride?: ReturnType<typeof dailyReadingTarget>) {
+    if (readingAudio && !targetOverride) { stopAudio(); return; }
+    const target = targetOverride || dailyTarget;
     const sourcePages = selected.pages?.length ? selected.pages : [selected.text];
     const chunks: Array<{ text: string; page: number; paragraph: number }> = [];
     for (let page = target.startPage; page <= target.endPage; page++) {
@@ -817,12 +877,13 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
         if (token !== audioToken.current) { URL.revokeObjectURL(url); return; }
         playingAudioUrl.current = url;
         const player = new Audio(url);
+        player.playbackRate = audioSpeed;
         playingAudio.current = player;
         let playedAt = 0;
         const playback = new Promise<void>((resolve, reject) => {
           player.onplay = () => { playedAt = Date.now(); setAudioPlaying(true); };
           player.onended = () => {
-            const duration = Number.isFinite(player.duration) ? player.duration * 1000 : playedAt ? Date.now() - playedAt : 0;
+            const duration = playedAt ? Date.now() - playedAt : 0;
             listenedMs += duration;
             if (audioProgress.current?.documentId === documentId) audioProgress.current = { ...audioProgress.current, page: chunk.page, paragraph: chunk.paragraph, listenedMs };
             resolve();
@@ -832,6 +893,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
         });
         void playback.catch(() => {});
         if (!await waitForAudioStart(token)) return;
+        lastAudioParagraph.current = { page: chunk.page, paragraph: chunk.paragraph };
         setReadAlongPosition({ page: chunk.page, paragraph: chunk.paragraph });
         setPageByDoc(previous => ({ ...previous, [documentId]: chunk.page }));
         await playback;
@@ -864,7 +926,19 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
 
   function captureSelection() {
     const chosen = window.getSelection()?.toString().trim() || "";
-    if (chosen) { setSelectedText(chosen.slice(0, 1000)); setTranslation(""); }
+    if (chosen) {
+      const parent = window.getSelection()?.anchorNode?.parentElement?.closest<HTMLElement>("[data-reading-paragraph]");
+      setSelectedLocation({ page: currentPage, paragraph: parent ? Number(parent.id.replace("reading-paragraph-", "")) || 0 : currentParagraph() });
+      setSelectedText(chosen.slice(0, 1000)); setTranslation(""); setTranslationNote("");
+    }
+  }
+
+  function saveLanguageMoment() {
+    if (!selectedText || !translation) return;
+    const position = selectedLocation || { page: currentPage, paragraph: currentParagraph() };
+    setLanguageMoments(previous => [...previous, { id: crypto.randomUUID(), documentId: selected.id, page: position.page, paragraph: position.paragraph, source: selectedText.slice(0, 1000), translation: translation.slice(0, 2000), note: translationNote.trim().slice(0, 500), createdAt: Date.now() }].slice(-240));
+    setTranslationNote("");
+    setSavedNotice(t("languageMomentSaved"));
   }
 
   async function explainInline(source: string) {
@@ -886,13 +960,15 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
     const prior = paperProgress[selected.id] || 1;
     const endedAt = Date.now();
     const startedAt = activeSession.current?.documentId === selected.id ? activeSession.current.startedAt : endedAt;
-    const session: ReadingSession = { documentId: selected.id, dayKey: localReadingDay(new Date(endedAt)), startedAt, endedAt, startPage: prior, startParagraph: 0, endPage: page, endParagraph: 0 };
+    const note = paperThoughtDraft.trim().slice(0, 500);
+    const session: ReadingSession = { documentId: selected.id, dayKey: localReadingDay(new Date(endedAt)), startedAt, endedAt, startPage: prior, startParagraph: 0, endPage: page, endParagraph: 0, thought: note || undefined, sourceExcerpt: selected.pages?.[Math.min(selected.pages.length - 1, currentPage)]?.slice(0, 500) };
     setPaperProgress(previous => ({ ...previous, [selected.id]: page }));
-    setBookmarks(previous => ({ ...previous, [selected.id]: { page: 0, paragraph: 0, thought: "", savedAt: endedAt } }));
+    setBookmarks(previous => ({ ...previous, [selected.id]: { page: currentPage, externalLocation: `${t("page")} ${page}`, paragraph: 0, thought: note, savedAt: endedAt } }));
     setReadingSessions(previous => [...previous, session].slice(-240));
     if (qualifiesReadingDay(session)) setReadingDays(previous => [...new Set([...previous, session.dayKey!])].sort().slice(-365));
     activeSession.current = null;
     setPaperPageDraft("");
+    setPaperThoughtDraft("");
     setSavedNotice(`Saved page ${page}. Next time, continue from here.`);
   }
 
@@ -1044,10 +1120,15 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
         setImportStatus("Reading EPUB chapters…");
         const form = new FormData(); form.set("file", file);
         const response = await fetch("/api/epub", { method: "POST", body: form });
-        const result = await response.json() as { pages?: string[]; title?: string; author?: string; error?: string };
+        const result = await response.json() as { pages?: string[]; chapterTitles?: string[]; title?: string; author?: string; error?: string };
         if (!response.ok || !result.pages?.length) throw new Error(result.error || "Could not read this EPUB.");
-        const pages = result.pages.flatMap(chapter => readingPagesFromText(chapter));
-        addDocument({ id: crypto.randomUUID(), title: (title.trim() || result.title || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: result.author || "From your shelf", language: "Your text", source: "EPUB", text: pages.join("\n\n"), pages, pageCount: pages.length });
+        const pages: string[] = [];
+        const chapters = result.pages.map((chapter, index) => {
+          const startPage = pages.length;
+          pages.push(...readingPagesFromText(chapter));
+          return { title: result.chapterTitles?.[index] || `Chapter ${index + 1}`, startPage };
+        });
+        addDocument({ id: crypto.randomUUID(), title: (title.trim() || result.title || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: result.author || "From your shelf", language: "Your text", source: "EPUB", text: pages.join("\n\n"), pages, chapters, pageCount: pages.length });
         return;
       }
       if (addTab === "upload" && (file.type === "text/plain" || file.name.toLowerCase().endsWith(".txt"))) {
@@ -1150,12 +1231,15 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
     <Icon name="plus" />{cardBusy ? t("makingCard") : t("newCard")}
   </button>;
 
+  if (view === "thread" && !ready) return <main className={s.room}><header className={s.header}><Brand className={s.brand} /><a className={s.profileLink} href="/read">← {t("backToReading")}</a></header><div className={s.profileLayout}><p>{t("openingShelf")}</p></div></main>;
+  if (view === "thread") return <ReadingThread library={library} selectedId={selected.id} sessions={readingSessions} recalls={recallAttempts} moments={languageMoments} bookmarks={bookmarks} paperProgress={paperProgress} language={uiLanguage} t={t} />;
+
   if (view === "profile" && !ready) return <main className={s.room} lang={uiLanguage.split("-")[0]}><header className={s.header}><Brand className={s.brand} /><a className={s.profileLink} href="/read">← {t("backToReading")}</a></header><div className={s.profileLayout}><p>{t("openingShelf")}</p></div></main>;
 
   if (view === "profile") return <main className={s.room} lang={uiLanguage.split("-")[0]}>
     <header className={s.header}><Brand className={s.brand} /><a className={s.profileLink} href="/read">← {t("backToReading")}</a><LanguagePicker value={uiLanguage} onChange={setUiLanguage} label={t("languageLabel")} />{account ? <span className={s.profileAccount}>{account.name}</span> : <a className={s.accountLink} href="/auth">{t("authSignIn")}</a>}</header>
     <div className={s.profileLayout}>
-      <div className={s.profileIntro}><small>{t("readingProfile")}</small><h1>{t("yourReadingHabit")}</h1><p>{t("profileIntro")}</p></div>
+      <div className={s.profileIntro}><small>{t("readingProfile")}</small><h1>{t("yourReadingHabit")}</h1><p>{t("profileIntro")}</p><a className={s.profileShortcut} href="/thread">{t("readingThread")} →</a></div>
       <div className={s.profileGrid}>
         <section className={s.profileCard}><h2>{t("weeklyReport")}</h2><div className={s.profileNumbers}><span><b>{daysThisWeek}/7</b>{t("readingDays")}</span><span><b>{streak}</b>{t("dailyStreak")}</span><span><b>{weeklyReport.sessions}</b>{t("weeklySessions")}</span></div><p>{t("weeklyPrevious")}: {weeklyReport.previousDays}/7 · {t("weeklyBooks")}: {weeklyReport.books}</p><div className={s.dailyCalendar}><strong>{t("dailyCalendar")}</strong><div>{monthTrail.map(item => <span key={item.key} className={readingDays.includes(item.key) ? s.activeCalendarDay : undefined} title={item.label} aria-label={`${item.label}: ${readingDays.includes(item.key) ? "read" : "not recorded"}`}>{Number(item.key.slice(-2))}</span>)}</div><p>{t("dailyCountNote")}</p></div></section>
         <section className={s.profileCard}><h2>{t("setSessionGoal")}</h2><p>{selected.title}</p><label className={s.goalPicker}>{t("nextSession")}<select value={goalMinutes} onChange={event => setReadingGoals(previous => ({ ...previous, [selected.id]: Number(event.target.value) }))} aria-label={t("nextSession")}>{[...readingMinutes, ...(goalMinutes === 20 ? [20] : [])].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label><div className={s.readingCue}><strong>{t("cueTitle")}</strong><label>{t("cueAfter")} <input value={readingCue.routine} onChange={event => setReadingCue(previous => ({ ...previous, routine: event.target.value.slice(0, 80) }))} placeholder={t("cuePlaceholder")} maxLength={80} /></label><label>{t("cueReadFor")} <select value={readingCue.minutes} onChange={event => setReadingCue(previous => ({ ...previous, minutes: Number(event.target.value) }))}>{[5, 10, 15].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label>{readingCue.routine.trim() && <p>{t("cueAfter")} {readingCue.routine.trim()}, {t("cueReadFor")} {readingCue.minutes} {t("minutes")}.</p>}</div></section>
@@ -1181,8 +1265,8 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
     </header>
 
     {(readingAudio || speakingIndex !== null) && <div className={s.audioBar} role="status" aria-live="polite">
-      <div><strong>{readingAudio ? t("readAlong") : audioPlaying ? t("speaking") : t("listen")}</strong><span>{audioReady ? t("audioReady") : !audioPlaying ? t("audioPreparing") : readingAudio && readAlongPosition ? `${selected.pages ? `${t("page")} ${readAlongPosition.page + 1} · ` : ""}${t("dailyParagraph")} ${readAlongPosition.paragraph + 1}` : selected.title}</span></div>
-      <div className={s.audioBarActions}>{audioReady && <button type="button" onClick={playPreparedAudio}>{t("playAudio")}</button>}<button type="button" onClick={stopAudio}>{t("stopAudio")}</button></div>
+      <div><strong>{readingAudio ? t("readAlong") : audioPlaying ? t("speaking") : t("listen")}</strong><span>{audioReady ? t("audioReady") : audioPaused ? t("audioPaused") : !audioPlaying ? t("audioPreparing") : readingAudio && readAlongPosition ? `${selected.pages ? `${t("page")} ${readAlongPosition.page + 1} · ` : ""}${t("dailyParagraph")} ${readAlongPosition.paragraph + 1}` : selected.title}</span></div>
+      <div className={s.audioBarActions}>{readingAudio && <><button type="button" onClick={() => jumpAudio(-1)} aria-label={t("previousParagraph")}>←</button><button type="button" onClick={() => jumpAudio(0)} aria-label={t("replayParagraph")}>↺</button><button type="button" onClick={() => jumpAudio(1)} aria-label={t("nextParagraph")}>→</button><select value={audioSpeed} aria-label={t("audioSpeed")} onChange={event => { const speed = Number(event.target.value); setAudioSpeed(speed); if (playingAudio.current) playingAudio.current.playbackRate = speed; }}>{[0.75, 1, 1.25, 1.5].map(speed => <option key={speed} value={speed}>{speed}×</option>)}</select></>}{audioReady ? <button type="button" onClick={playPreparedAudio}>{t("playAudio")}</button> : audioPlaying || audioPaused ? <button type="button" onClick={pauseOrResumeAudio}>{audioPaused ? t("resumeAudio") : t("pauseAudio")}</button> : null}<button type="button" onClick={stopAudio}>{t("stopAudio")}</button></div>
     </div>}
 
     <dialog ref={shelf} className={`${s.dialog} ${s.shelf}`} aria-label="My shelf">
@@ -1221,7 +1305,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
             {comeback && <p>{t("comebackHint")}</p>}
             {selected.kind === "paper" && !selected.text ? <p>{t("paperDailyPrompt")}</p> : <p><b>{dailyMinutes} {t("minutes")}</b> · {t("dailyThrough")} {selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${dailyTarget.endPage + 1}, ` : ""}{t("dailyParagraph")} {dailyTarget.endParagraph + 1}</p>}
             {selected.kind === "paper" && !selected.text ? <button type="button" className={s.primary} onClick={continueReading}>{t("paperStart")} →</button> : <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{bookmark ? t("continueReading") : t("dailyStart")} →</button>{dailyMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}<button type="button" className={s.secondary} onClick={() => audioReady ? playPreparedAudio() : void listenDaily()}>{audioReady ? t("playAudio") : readingAudio ? t("stopAudio") : t("readAlong")}</button></div>}
-            <a className={s.profileShortcut} href="/profile" onClick={stopAudio}>{t("readingProfile")} →</a>
+            <nav className={s.readerLinks}><a className={s.profileShortcut} href="/thread" onClick={stopAudio}>{t("readingThread")} →</a><a className={s.profileShortcut} href="/profile" onClick={stopAudio}>{t("readingProfile")}</a></nav>
             {returningToBookmark && bookmark && !latestRecall && <button type="button" className={s.profileShortcut} onClick={() => { setRecallOpen(true); setReturnBrief(null); setError(""); }}>{t("recallFirst")}</button>}
             {bookmark && latestRecall && <button type="button" className={s.profileShortcut} disabled={returnBusy} onClick={prepareReturn}>{returnBusy ? t("preparingReturn") : t("returnBrief")}</button>}
           </div>
@@ -1247,9 +1331,9 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
           {recallsForBook.length > 1 && <details className={s.recallHistory}><summary>{t("earlierReturns")} ({recallsForBook.length - 1})</summary>{recallsForBook.filter(attempt => attempt !== latestRecall).slice(-5).reverse().map(attempt => <div key={`${attempt.bookmarkSavedAt}:${attempt.answeredAt}`}><small>{new Date(attempt.answeredAt).toLocaleDateString()}</small><p><strong>{t("youRemembered")}</strong> {attempt.answer}</p>{attempt.savedThought && <p><strong>{t("youSaved")}</strong> {attempt.savedThought}</p>}{attempt.reflection && <p><strong>{t("yourReflection")}</strong> {attempt.reflection}</p>}{attempt.sourceExcerpt && <blockquote className={s.sourceExcerpt}><small>{t("sourcePassage")}</small><p>{attempt.sourceExcerpt}</p></blockquote>}{(attempt.sourcePage !== undefined || attempt.sourceParagraph !== undefined) && <button type="button" className={s.secondary} onClick={() => openSource(attempt.sourcePage, attempt.sourceParagraph)}>{t("returnToSource")} · {attempt.sourceLocation || (selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${(attempt.sourcePage ?? 0) + 1}` : `¶ ${(attempt.sourceParagraph ?? 0) + 1}`)}</button>}</div>)}</details>}
         </section>}
         {returnBrief && <section className={s.returnBrief} aria-label={t("returnBrief")}><small>SARVAM 105B · {t("returnBrief")}</small><p>{returnBrief.recap}</p><div><strong>{t("returnQuestion")}</strong><span>{returnBrief.returnQuestion}</span></div><div><strong>{t("nextSmallStep")}</strong><span>{returnBrief.nextStep}</span></div><footer><span>{t("returnSource")}</span><button className={s.primary} onClick={continueReading}>{t("continueReading")} →</button></footer></section>}
-        {savedNotice && <p className={s.savedNotice} role="status">{savedNotice}</p>}
+        {savedNotice && <p className={s.savedNotice} role="status">{savedNotice} <a href="/thread">{t("viewThread")} →</a></p>}
         {recentSession && <p className={s.nextStep}>{t("nextStepLabel")}: {selected.kind === "paper" ? `${t("continueAfterPage")} ${paperProgress[selected.id] || 1}` : `${t("continueFrom")} ${selected.pages ? `${t("page")} ${recentSession.endPage + 1}, ` : ""}${t("dailyParagraph")} ${recentSession.endParagraph + 1}`}. {recentSession.curiosity && `${t("keepQuestion")}: ${recentSession.curiosity}`}</p>}
-        {selected.kind === "paper" && <form id="paper-tracker" className={s.paperTracker} onSubmit={savePaperProgress}><strong>{t("paperTracker")}</strong><p>{t("currentPageLabel")}: {paperProgress[selected.id] || 1}{selected.paperTotalPages ? ` ${t("of")} ${selected.paperTotalPages}` : ""}</p><label>{t("pageReached")} <input type="number" min={1} max={selected.paperTotalPages || 10000} value={paperPageDraft} onChange={event => setPaperPageDraft(event.target.value)} placeholder={String(paperProgress[selected.id] || 1)} required /></label><button className={s.secondary}>{t("savePageNumber")}</button><button type="button" className={s.secondary} onClick={() => openAdd("paper", selected.id)}>{t("photographPage")}</button></form>}
+        {selected.kind === "paper" && <form id="paper-tracker" className={s.paperTracker} onSubmit={savePaperProgress}><strong>{t("paperTracker")}</strong><p>{t("currentPageLabel")}: {paperProgress[selected.id] || 1}{selected.paperTotalPages ? ` ${t("of")} ${selected.paperTotalPages}` : ""}</p><label>{t("pageReached")} <input type="number" min={1} max={selected.paperTotalPages || 10000} value={paperPageDraft} onChange={event => setPaperPageDraft(event.target.value)} placeholder={String(paperProgress[selected.id] || 1)} required /></label><label>{t("whatStayed")} ({t("optional")})<input value={paperThoughtDraft} onChange={event => setPaperThoughtDraft(event.target.value.slice(0, 500))} maxLength={500} placeholder={t("thoughtPlaceholder")} /></label><button className={s.secondary}>{t("savePageNumber")}</button><button type="button" className={s.secondary} onClick={() => openAdd("paper", selected.id)}>{t("photographPage")}</button></form>}
         {bookmark?.curiosity && resumedBookmarkAt === bookmark.savedAt && <div className={s.activeQuestion}><small>{t("readingWithQuestion")}</small><p>{bookmark.curiosity}</p></div>}
         {recentSession?.sourceExcerpt && recentSession.sourceExcerpt.length >= 80 && <section className={s.practiceCard} aria-label={t("optionalUnderstanding")}>
           <small>{t("optionalUnderstanding")}</small>
@@ -1290,7 +1374,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
             <h1 className={hindi ? "font-deva" : selected.language === "English" ? accent.className : "font-editorial"}>{selected.title}</h1>
             <div id="reading-copy" data-language={selected.language} data-theme={comfort.theme} className={`reader-copy ${s.copy} ${pageTranslation ? s.bilingualReading : ""}`} onMouseUp={captureSelection} onTouchEnd={captureSelection} style={{fontSize: `calc(${hindi ? "1.18rem" : "1.35rem"} + ${comfort.fontSize * 2}px)`, lineHeight: comfort.lineSpacing, maxWidth: comfort.width === "narrow" ? 620 : 860, fontFamily: comfort.font === "sans" ? "system-ui, sans-serif" : undefined}}>
               {!pageText.trim() && selected.kind === "paper" && <p>{t("paperReady")}</p>}
-              {pageText.split(/\n\s*\n/).map((paragraph, index) => pageTranslation ? <div className={s.bilingualPair} key={index}><div><small>{t("bilingualSource")}</small><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={readAlongPosition?.page === currentPage && readAlongPosition.paragraph === index ? s.readAlongActive : dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p><button type="button" className={s.paragraphHelp} disabled={helpBusy} onClick={() => void explainInline(paragraph)}>{helpBusy ? t("explaining") : t("explainParagraph")}</button>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small>{t("dailyTargetMarker")}</small>}</div><div><small>{t("bilingualTranslation")} · {productLanguages.find(([code]) => code === uiLanguage)?.[1]}</small><p lang={uiLanguage}>{pageTranslation.paragraphs[index] || ""}</p></div></div> : <div key={index}><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={readAlongPosition?.page === currentPage && readAlongPosition.paragraph === index ? s.readAlongActive : dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p><button type="button" className={s.paragraphHelp} disabled={helpBusy} onClick={() => void explainInline(paragraph)}>{helpBusy ? t("explaining") : t("explainParagraph")}</button>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small className={s.dailyTargetLabel}>{t("dailyTargetMarker")}</small>}</div>)}
+              {pageText.split(/\n\s*\n/).map((paragraph, index) => pageTranslation ? <div className={s.bilingualPair} key={index}><div><small>{t("bilingualSource")}</small><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={readAlongPosition?.page === currentPage && readAlongPosition.paragraph === index ? s.readAlongActive : dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p><button type="button" className={s.paragraphHelp} disabled={helpBusy} onClick={() => void explainInline(paragraph)}>{helpBusy ? t("explaining") : t("explainParagraph")}</button><button type="button" className={s.paragraphAudio} onClick={() => void listenDaily(dailyReadingTarget(selected, currentPage, index, dailyMinutes))}>{t("listenFromHere")}</button>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small>{t("dailyTargetMarker")}</small>}</div><div><small>{t("bilingualTranslation")} · {productLanguages.find(([code]) => code === uiLanguage)?.[1]}</small><p lang={uiLanguage}>{pageTranslation.paragraphs[index] || ""}</p></div></div> : <div key={index}><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={readAlongPosition?.page === currentPage && readAlongPosition.paragraph === index ? s.readAlongActive : dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p><button type="button" className={s.paragraphHelp} disabled={helpBusy} onClick={() => void explainInline(paragraph)}>{helpBusy ? t("explaining") : t("explainParagraph")}</button><button type="button" className={s.paragraphAudio} onClick={() => void listenDaily(dailyReadingTarget(selected, currentPage, index, dailyMinutes))}>{t("listenFromHere")}</button>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small className={s.dailyTargetLabel}>{t("dailyTargetMarker")}</small>}</div>)}
             </div>
             {help && <div className={s.inlineHelp} role="status"><small>{t("helpWithPassage")}</small><strong>{help.source.slice(0, 140)}</strong><p>{help.reply || t("explaining")}</p><button type="button" onClick={() => setHelp(null)}>{t("close")}</button></div>}
           </div>
@@ -1364,7 +1448,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" })
           <label>{t("translateInto")}<select value={translationTarget} onChange={event => { setTranslationTarget(event.target.value); setTranslation(""); }}>{productLanguages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
           {translationTarget !== "en-IN" && <label>{t("scriptChoice")}<select value={translationScript} onChange={event => { setTranslationScript(event.target.value as TranslationScript); setTranslation(""); }}><option value="native">{t("nativeScript")}</option><option value="roman">{t("romanScript")}</option></select></label>}
           <button className={s.primary} disabled={!selectedText || translationBusy} onClick={translateSelection}>{translationBusy ? t("translating") : t("translateMayura")}</button>
-          {translation && <div className={s.translation}><small>SARVAM MAYURA</small><p>{translation}</p></div>}
+          {translation && <div className={s.translation}><small>SARVAM MAYURA</small><p>{translation}</p><label>{t("languageNote")}<textarea value={translationNote} onChange={event => setTranslationNote(event.target.value.slice(0, 500))} rows={2} maxLength={500} placeholder={t("languageNotePlaceholder")} /></label><button type="button" className={s.secondary} onClick={saveLanguageMoment}>{t("saveLanguageMoment")}</button></div>}
         </div>}
       </aside>
     </div>

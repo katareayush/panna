@@ -101,6 +101,8 @@
 .dailyHeading strong { font-size: clamp(21px, 2.5vw, 28px); line-height: 1.25; }
 .dailyHeading span { font-size: 13px; }
 .profileShortcut { width: fit-content; color: var(--clay); font-size: 12px; font-weight: 600; }
+.readerLinks { display: flex; flex-wrap: wrap; gap: 18px; }
+.savedNotice a { display: inline; color: var(--clay); font-weight: 600; }
 .profileLayout { width: min(1080px, calc(100% - 40px)); margin: clamp(28px, 5vw, 64px) auto 80px; }
 .profileIntro { display: grid; justify-items: start; gap: 12px; margin-bottom: 30px; }
 .profileIntro small { color: var(--clay); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
@@ -125,12 +127,13 @@
 .dailyPanel > p b, .dailyStats b { color: var(--ink); font-weight: 650; }
 .dailyActions { display: flex; flex-wrap: wrap; gap: 6px; }
 .dailyActions .secondary { padding: 10px 12px; }
-.audioBar { position: fixed; z-index: 8; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px 12px 18px; border: 1px solid #c99f85; border-radius: 14px; background: #fffaf2; box-shadow: 0 12px 38px #3020153b; }
+.audioBar { position: fixed; z-index: 8; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(650px, calc(100% - 32px)); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px; padding: 12px 14px 12px 18px; border: 1px solid #c99f85; border-radius: 14px; background: #fffaf2; box-shadow: 0 12px 38px #3020153b; }
 .audioBar > div { display: grid; min-width: 0; gap: 3px; }
-.audioBar .audioBarActions { display: flex; flex: none; gap: 6px; }
+.audioBar .audioBarActions { display: flex; flex-wrap: wrap; justify-content: flex-end; width: 100%; gap: 6px; }
 .audioBar strong { font-size: 13px; }
 .audioBar span { color: var(--muted); font-size: 12px; }
-.audioBar button { flex: none; min-height: 42px; padding: 8px 14px; border-radius: 9px; background: var(--clay); color: white; }
+.audioBar button { flex: none; min-height: 36px; padding: 6px 10px; border-radius: 9px; background: var(--clay); color: white; }
+.audioBar select { padding: 6px; border: 1px solid #c99f85; border-radius: 9px; background: white; color: var(--ink); }
 .room .audioBar button:enabled:hover { background: #863522; color: white; }
 .audioBarActions button:last-child:not(:first-child) { background: #efe1d2; color: var(--clay); }
 .room .audioBarActions button:last-child:not(:first-child):enabled:hover { background: #e5cfba; color: var(--clay); }
@@ -289,6 +292,9 @@
 .comfortControls > div { display: flex; flex-wrap: wrap; gap: 10px 16px; }
 .inlineHelpButton, .paragraphHelp { color: var(--clay); text-decoration: underline; }
 .paragraphHelp { margin: -1.1em 0 1.3em; font: 500 11px/1.4 system-ui, sans-serif; }
+.room .paragraphAudio { display: inline-flex; margin: -1.1em 0 1.3em 16px; color: var(--clay); font: 500 11px/1.4 system-ui, sans-serif; opacity: .35; }
+.copy > div:hover .paragraphAudio, .copy > div:focus-within .paragraphAudio { opacity: 1; }
+@media (hover: none) { .room .paragraphAudio { opacity: 1; } }
 .inlineHelp { display: grid; gap: 7px; margin-top: 20px; padding: 17px; border: 1px solid var(--line); border-radius: 10px; background: #fffaf2; }
 .inlineHelp strong { font-weight: 500; }
 .inlineHelp p { margin: 0; line-height: 1.5; }
@@ -363,6 +369,8 @@
 .translation { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 16px; }
 .translation small { color: var(--clay); font-size: 10px; letter-spacing: .1em; font-weight: 700; }
 .translation p { margin-top: 8px; font-size: 16px; }
+.translation textarea { display: block; width: 100%; margin-top: 7px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: white; color: var(--ink); resize: vertical; }
+.translation button { padding: 9px 0; color: var(--clay); }
 .dialog .voiceThought { color: var(--clay); padding: 8px 0; margin-bottom: 12px; }
 .questionDisclosure { margin: 4px 0 18px; }
 .questionDisclosure summary { cursor: pointer; color: var(--clay); font-size: 14px; }
