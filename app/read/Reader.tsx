@@ -170,6 +170,7 @@ export default function Reader() {
   const recordingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playingAudio = useRef<HTMLAudioElement | null>(null);
   const playingAudioUrl = useRef<string | null>(null);
+  const audioProgress = useRef<{ documentId: string; startPage: number; startParagraph: number; page: number; paragraph: number; listenedMs: number } | null>(null);
   const audioToken = useRef(0);
   const thread = useRef<HTMLDivElement>(null);
   const pendingSource = useRef<{ page: number; paragraph: number } | null>(null);
@@ -190,7 +191,6 @@ export default function Reader() {
   const lastSession = sessionsForBook.at(-1);
   const recentSession = lastSession && lastSession.endedAt >= openedAt.current ? lastSession : null;
   const returningToBookmark = Boolean(bookmark && bookmark.savedAt < openedAt.current && resumedBookmarkAt !== bookmark.savedAt);
-  const returningAfterBreak = returningToBookmark && bookmark && Date.now() - bookmark.savedAt >= 3 * day;
   const recallsForBook = recallAttempts.filter(attempt => attempt.documentId === selected.id);
   const latestRecall = bookmark && recallsForBook.filter(attempt => attempt.bookmarkSavedAt === bookmark.savedAt).slice(-1)[0];
   const comparisonSource = bookmark && (bookmark.sourceExcerpt || (selected.pages?.[bookmark.page ?? 0] || selected.text).split(/\n\s*\n/)[bookmark.paragraph]?.trim().slice(0, 320));
@@ -220,11 +220,6 @@ export default function Reader() {
   const monthTrail = Array.from({ length: 28 }, (_, index) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 27 + index);
     return { key: localReadingDay(date), label: date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) };
-  });
-  const lastSevenDays = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date();
-    date.setDate(date.getDate() - 6 + index);
-    return { key: localReadingDay(date), label: date.toLocaleDateString(undefined, { weekday: "short" }) };
   });
   const t = (key: UiKey) => localizedCopy[key] || uiCopy[key];
   const languageName = new Intl.DisplayNames(["en"], { type: "language" }).of(uiLanguage.split("-")[0]) || "English";
@@ -743,6 +738,22 @@ export default function Reader() {
   }
 
   function stopAudio() {
+    const progress = audioProgress.current;
+    if (progress) {
+      const partialMs = playingAudio.current && Number.isFinite(playingAudio.current.currentTime) ? playingAudio.current.currentTime * 1000 : 0;
+      const listenedMs = progress.listenedMs + partialMs;
+      const reached = partialMs > 0 && readAlongPosition ? readAlongPosition : { page: progress.page, paragraph: progress.paragraph };
+      const endedAt = Date.now();
+      if (listenedMs > 0) {
+        const session: ReadingSession = { documentId: progress.documentId, dayKey: localReadingDay(new Date(endedAt)), startedAt: endedAt - listenedMs, endedAt, startPage: progress.startPage, startParagraph: progress.startParagraph, endPage: reached.page, endParagraph: reached.paragraph };
+        setReadingSessions(previous => [...previous, session].slice(-240));
+        if (qualifiesReadingDay(session)) setReadingDays(previous => [...new Set([...previous, session.dayKey!])].sort().slice(-365));
+        setBookmarks(previous => ({ ...previous, [progress.documentId]: { ...previous[progress.documentId], page: reached.page, paragraph: reached.paragraph, thought: previous[progress.documentId]?.thought || "", savedAt: endedAt } }));
+        setPageByDoc(previous => ({ ...previous, [progress.documentId]: reached.page }));
+        setSavedNotice(t("audioStoppedSaved"));
+      }
+      audioProgress.current = null;
+    }
     audioToken.current++;
     playingAudio.current?.pause();
     playingAudio.current = null;
@@ -786,6 +797,7 @@ export default function Reader() {
     stopAudio();
     const token = audioToken.current;
     const documentId = selected.id;
+    audioProgress.current = { documentId, startPage: target.startPage, startParagraph: target.startParagraph, page: target.startPage, paragraph: target.startParagraph, listenedMs: 0 };
     setReadingAudio(true);
     setReadingFocus(true);
     setShowOriginal(false);
@@ -804,7 +816,12 @@ export default function Reader() {
         playingAudio.current = player;
         const playedAt = Date.now();
         await new Promise<void>((resolve, reject) => {
-          player.onended = () => { listenedMs += Number.isFinite(player.duration) ? player.duration * 1000 : Date.now() - playedAt; resolve(); };
+          player.onended = () => {
+            const duration = Number.isFinite(player.duration) ? player.duration * 1000 : Date.now() - playedAt;
+            listenedMs += duration;
+            if (audioProgress.current?.documentId === documentId) audioProgress.current = { ...audioProgress.current, page: chunk.page, paragraph: chunk.paragraph, listenedMs };
+            resolve();
+          };
           player.onpause = () => { if (token !== audioToken.current) resolve(); };
           player.onerror = () => reject(new Error("Audio playback failed."));
           void player.play().catch(reject);
@@ -825,6 +842,7 @@ export default function Reader() {
       setDailyMode(false);
       setActiveDailyMinutes(null);
       setSavedNotice(t("audioSaved"));
+      audioProgress.current = null;
       stopAudio();
     } catch { if (token === audioToken.current) { stopAudio(); setError(t("audioUnavailable")); } }
   }
@@ -1136,6 +1154,11 @@ export default function Reader() {
       </button>
     </header>
 
+    {(readingAudio || speakingIndex !== null) && <div className={s.audioBar} role="status" aria-live="polite">
+      <div><strong>{readingAudio ? t("readAlong") : t("speaking")}</strong><span>{readingAudio ? readAlongPosition ? `${selected.pages ? `${t("page")} ${readAlongPosition.page + 1} · ` : ""}${t("dailyParagraph")} ${readAlongPosition.paragraph + 1}` : t("audioPreparing") : selected.title}</span></div>
+      <button type="button" onClick={stopAudio}>{t("stopAudio")}</button>
+    </div>}
+
     <dialog ref={shelf} className={`${s.dialog} ${s.shelf}`} aria-label="My shelf">
       <header><h2>{t("shelf")}</h2><button aria-label={t("close")} onClick={() => shelf.current?.close()}>×</button></header>
       <div>
@@ -1167,22 +1190,18 @@ export default function Reader() {
       <article className={s.paper}>
         <section className={s.bookmarkBar} aria-label="Reading habit">
           {ready ? <>
-          <div className={s.resumeCard}>
-            <small>{t("continueHeading")}</small>
-            <strong>{resumeBook.title}</strong>
-            <span>{resumeBook.kind === "paper" && paperProgress[resumeBook.id] ? `${t("page")} ${paperProgress[resumeBook.id]}` : resumePlace ? `${resumeBook.pages ? `${t("page")} ${(resumePlace.page ?? 0) + 1}, ` : ""}${t("dailyParagraph")} ${resumePlace.paragraph + 1}` : t("startOneParagraph")}</span>
-            {resumePlace?.curiosity && <p>{t("yourQuestionShort")}: {resumePlace.curiosity}</p>}
-            <button type="button" className={s.primary} onClick={resumeLatest}>{t("continueReading")} · {resumeBook.title} →</button>
-          </div>
           <div className={s.dailyPanel}>
-            <div className={s.dailyHeading}><small>{t("pannaDaily")}</small><strong>{readingDays.includes(todayKey) ? t("dailyDone") : comeback ? t("comebackTitle") : t("dailyReady")}</strong></div>
-            <label className={s.interestSetting}>{t("dailyInterests")}<input value={interests} onChange={event => setInterests(event.target.value.slice(0, 120))} placeholder={t("dailyInterestsPlaceholder")} maxLength={120} /></label>
-            {suggestedBook && suggestedBook.id !== selected.id && <p>{t("dailyPick")}: <b>{suggestedBook.title}</b> <button type="button" className={s.secondary} onClick={() => selectReading(suggestedBook.id)}>{t("dailyOpenPick")}</button></p>}
+            <div className={s.dailyHeading}><small>{t("pannaDaily")}</small><strong>{selected.title}</strong><span>{readingDays.includes(todayKey) ? t("dailyDone") : comeback ? t("comebackTitle") : bookmark ? t("readyWhenYouAre") : t("dailyReady")}</span></div>
             {comeback && <p>{t("comebackHint")}</p>}
             {selected.kind === "paper" && !selected.text ? <p>{t("paperDailyPrompt")}</p> : <p><b>{dailyMinutes} {t("minutes")}</b> · {t("dailyThrough")} {selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${dailyTarget.endPage + 1}, ` : ""}{t("dailyParagraph")} {dailyTarget.endParagraph + 1}</p>}
             {selected.kind === "paper" && !selected.text ? <button type="button" className={s.primary} onClick={continueReading}>{t("paperStart")} →</button> : <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{t("dailyStart")} →</button>{dailyMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}<button type="button" className={s.secondary} onClick={() => void listenDaily()}>{readingAudio ? t("stopAudio") : t("readAlong")}</button></div>}
-            <details className={s.readingCue}><summary>{t("cueTitle")}</summary><label>{t("cueAfter")} <input value={readingCue.routine} onChange={event => setReadingCue(previous => ({ ...previous, routine: event.target.value.slice(0, 80) }))} placeholder={t("cuePlaceholder")} maxLength={80} /></label><label>{t("cueReadFor")} <select value={readingCue.minutes} onChange={event => setReadingCue(previous => ({ ...previous, minutes: Number(event.target.value) }))}>{[5, 10, 15].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label>{readingCue.routine.trim() && <p>{t("cueAfter")} {readingCue.routine.trim()}, {t("cueReadFor")} {readingCue.minutes} {t("minutes")}.</p>}</details>
             <div className={s.dailyStats}><span><b>{daysThisWeek}/7</b> {t("readingDays")}</span><span><b>{streak}</b> {t("dailyStreak")}</span></div>
+            <details className={s.dailyExtras}><summary>{t("readingOptions")}</summary><div>
+            {resumeBook.id !== selected.id && <button type="button" className={s.secondary} onClick={resumeLatest}>{t("continueHeading")}: {resumeBook.title} →</button>}
+            <label className={s.interestSetting}>{t("dailyInterests")}<input value={interests} onChange={event => setInterests(event.target.value.slice(0, 120))} placeholder={t("dailyInterestsPlaceholder")} maxLength={120} /></label>
+            {suggestedBook && suggestedBook.id !== selected.id && <p>{t("dailyPick")}: <b>{suggestedBook.title}</b> <button type="button" className={s.secondary} onClick={() => selectReading(suggestedBook.id)}>{t("dailyOpenPick")}</button></p>}
+            <details className={s.readingCue}><summary>{t("cueTitle")}</summary><label>{t("cueAfter")} <input value={readingCue.routine} onChange={event => setReadingCue(previous => ({ ...previous, routine: event.target.value.slice(0, 80) }))} placeholder={t("cuePlaceholder")} maxLength={80} /></label><label>{t("cueReadFor")} <select value={readingCue.minutes} onChange={event => setReadingCue(previous => ({ ...previous, minutes: Number(event.target.value) }))}>{[5, 10, 15].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label>{readingCue.routine.trim() && <p>{t("cueAfter")} {readingCue.routine.trim()}, {t("cueReadFor")} {readingCue.minutes} {t("minutes")}.</p>}</details>
+            <details className={s.goalDisclosure}><summary>{t("setSessionGoal")}</summary><label className={s.goalPicker}>{t("nextSession")}<select value={goalMinutes} onChange={event => setReadingGoals(previous => ({ ...previous, [selected.id]: Number(event.target.value) }))} aria-label={t("nextSession")}>{[...readingMinutes, ...(goalMinutes === 20 ? [20] : [])].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label></details>
             <details className={s.weeklyReport}><summary>{t("weeklyReport")}</summary><p>{t("weeklyDays")}: <b>{weeklyReport.days}/7</b> · {t("weeklyPrevious")}: {weeklyReport.previousDays}/7</p><p>{t("weeklySessions")}: {weeklyReport.sessions} · {t("weeklyBooks")}: {weeklyReport.books}</p></details>
             <details className={s.reminderSettings}><summary>{t("reminderSettings")}</summary>{account ? <><label><input type="checkbox" checked={Boolean(reminder?.enabled)} onChange={event => setReminder({ enabled: event.target.checked, timeZone: browserTimeZone, hour: reminder?.hour ?? null })} />{t("reminderOptIn")}</label>{reminder?.enabled && <label>{t("reminderTime")}<select value={reminder.hour ?? "auto"} onChange={event => setReminder(previous => ({ enabled: true, timeZone: previous?.timeZone || browserTimeZone, hour: event.target.value === "auto" ? null : Number(event.target.value) }))}><option value="auto">{t("reminderSuggested")} · {new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, reminderSuggestion))}</option>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, hour))}</option>)}</select><small>{reminderZone}</small></label>}{!remindersAvailable && <p>{t("reminderSetupPending")}</p>}</> : <p>{t("reminderSignIn")} <a href="/auth">{t("accountAction")}</a></p>}</details>
             <details className={s.habitCoach}><summary>{t("habitCoach")}</summary><label>{t("habitObstacle")}<select value={habitObstacle} onChange={event => { setHabitObstacle(event.target.value); setCoachAdvice(null); }}><option value="">{t("habitChoose")}</option><option value="forget">{t("habitForget")}</option><option value="time">{t("habitTime")}</option><option value="overwhelmed">{t("habitOverwhelmed")}</option><option value="interest">{t("habitInterest")}</option></select></label><button type="button" className={s.secondary} disabled={!habitObstacle || coachBusy} onClick={() => void askHabitCoach()}>{coachBusy ? t("thinking") : t("habitAsk")}</button>{coachAdvice && <div><p>{coachAdvice.message}</p><p><b>{t("habitNext")}</b> {coachAdvice.nextAction}</p><button type="button" className={s.secondary} onClick={() => { setReadingGoals(previous => ({ ...previous, [selected.id]: coachAdvice.goalMinutes })); setCoachAdvice(null); }}>{t("habitUseGoal")} · {coachAdvice.goalMinutes} {t("minutes")}</button></div>}</details>
@@ -1195,21 +1214,16 @@ export default function Reader() {
               <button type="submit" className={s.secondary} disabled={feedbackBusy || feedbackNote.trim().length < 5}>{feedbackBusy ? t("pilotFeedbackSending") : t("pilotFeedbackSend")}</button>
               {feedbackStatus && <p role="status">{feedbackStatus}</p>}
             </form></details>
-          </div>
-          <div className={s.ritualTop}>
-            <div className={s.ritualText}><small>{t("readingRitual")}</small><strong>{returningAfterBreak ? t("welcomeBack") : returningToBookmark ? t("pickUpThread") : bookmark ? t("readyWhenYouAre") : t("oneParagraphCounts")}</strong><span>{bookmark ? `${t("lastSaved")} ${new Date(bookmark.savedAt).toLocaleDateString()} · ${bookmark.externalLocation || (bookmark.page !== undefined && selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${bookmark.page + 1}` : `¶ ${bookmark.paragraph + 1}`)}` : t("readThenSave")}</span><span>{sessionsForBook.length} {t("sessionsWithBook")} · {daysThisWeek} {t("daysInWeek")}</span></div>
-            {ready && <div className={s.weekTrail} aria-label="Saved reading days in the last seven days">{lastSevenDays.map(item => <span key={item.key} className={readingDays.includes(item.key) ? s.activeDay : undefined} title={item.key}>{item.label.slice(0, 1)}</span>)}</div>}
+            </div></details>
           </div>
           {returningToBookmark && bookmark?.curiosity && <div className={s.readingThread}><small>{t("yourQuestion")}</small><p>{bookmark.curiosity}</p><button type="button" onClick={() => speakReply(bookmark.curiosity!, -1)} disabled={speakingIndex === -1}>{speakingIndex === -1 ? t("speaking") : t("listen")}</button></div>}
-          <div className={s.ritualBottom}>
+          {(returningToBookmark || dueCards.length > 0) && <div className={s.ritualBottom}>
             <div className={s.returnActions}>
-              <button className={s.primary} onClick={continueReading}>{bookmark ? t("continueReading") : t("readOneParagraph")} →</button>
               {returningToBookmark && bookmark && !latestRecall && <button className={s.secondary} onClick={() => { setRecallOpen(true); setReturnBrief(null); setError(""); }}>{t("recallFirst")}</button>}
               {bookmark && latestRecall && <button className={s.secondary} disabled={returnBusy} onClick={prepareReturn}>{returnBusy ? t("preparingReturn") : t("returnBrief")}</button>}
               {dueCards.length > 0 && <button className={s.secondary} onClick={() => { setPanel("review"); document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{t("reviewIdeas")} ({dueCards.length})</button>}
             </div>
-            <details className={s.goalDisclosure}><summary>{t("setSessionGoal")}</summary><label className={s.goalPicker}>{t("nextSession")}<select value={goalMinutes} onChange={event => setReadingGoals(previous => ({ ...previous, [selected.id]: Number(event.target.value) }))} aria-label={t("nextSession")}>{[...readingMinutes, ...(goalMinutes === 20 ? [20] : [])].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label></details>
-          </div>
+          </div>}
           {sessionsForBook.some(session => session.thought || session.curiosity || session.questionAnswer || session.practiceAnswer) && <details className={s.threadHistory}><summary>{t("threadHistory")} ({sessionsForBook.length})</summary>{sessionsForBook.filter(session => session.thought || session.curiosity || session.questionAnswer || session.practiceAnswer).slice(-5).reverse().map(session => <div key={session.endedAt}><small>{new Date(session.endedAt).toLocaleDateString()}</small>{session.thought && <p>{session.thought}</p>}{session.curiosity && <p><strong>{t("yourQuestion")}</strong> {session.curiosity}</p>}{session.answeredQuestion && <p><strong>{t("youAnswered")}</strong> {session.answeredQuestion}</p>}{session.questionAnswer && <p>{session.questionAnswer}</p>}{session.practiceQuestion && <p><strong>{t("practiceQuestion")}</strong> {session.practiceQuestion}</p>}{session.practiceAnswer && <p><strong>{t("youExplained")}</strong> {session.practiceAnswer}</p>}{session.practiceFeedback && <p><strong>{t("pannaNoticed")}</strong> {session.practiceFeedback}</p>}<button type="button" onClick={() => openSource(session.endPage, session.endParagraph)}>{t("returnToSource")} →</button></div>)}</details>}
           </> : <p className={s.loadingRitual}>{t("openingShelf")}</p>}
         </section>

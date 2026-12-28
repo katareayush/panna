@@ -96,9 +96,16 @@
 .pdfCanvasHost p { margin: 20px; }
 .originalViewer img { display: block; width: 100%; height: auto; }
 .originalViewer > p { padding: 12px 18px; color: var(--muted); font-size: 12px; }
-.bookmarkBar { display: grid; gap: 18px; padding: 20px 24px; margin-bottom: 20px; background: #f5e9d9; border: 1px solid #e7d2bd; border-radius: 15px; }
-.dailyPanel { display: grid; gap: 12px; padding: 17px; border: 1px solid #decbb8; border-radius: 12px; background: #fffaf2; }
+.bookmarkBar { display: grid; gap: 14px; padding: 0; margin-bottom: 20px; }
+.dailyPanel { display: grid; gap: 14px; padding: clamp(20px, 3vw, 30px); border: 1px solid #decbb8; border-radius: 16px; background: #fffaf2; }
 .dailyHeading { display: grid; gap: 6px; }
+.dailyHeading strong { font-size: clamp(21px, 2.5vw, 28px); line-height: 1.25; }
+.dailyHeading span { font-size: 13px; }
+.dailyExtras { border-top: 1px solid #e7d2bd; padding-top: 12px; color: var(--muted); font-size: 13px; }
+.dailyExtras summary { cursor: pointer; color: var(--clay); font-weight: 600; }
+.dailyExtras > div { display: grid; gap: 14px; padding-top: 16px; }
+.dailyExtras > div > p { margin: 0; line-height: 1.5; }
+.dailyExtras .secondary { width: fit-content; }
 .interestSetting { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
 .interestSetting input { min-width: 0; padding: 9px 11px; border: 1px solid #d4bda8; border-radius: 8px; background: white; color: var(--ink); font: inherit; font-size: 13px; }
 .dailyPanel > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
@@ -106,6 +113,12 @@
 .dailyActions { display: flex; flex-wrap: wrap; gap: 6px; }
 .dailyActions .secondary { padding: 10px 12px; }
 .dailyStats { display: flex; gap: 18px; flex-wrap: wrap; border-top: 1px solid #e7d2bd; padding-top: 12px; }
+.audioBar { position: fixed; z-index: 8; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px 12px 18px; border: 1px solid #c99f85; border-radius: 14px; background: #fffaf2; box-shadow: 0 12px 38px #3020153b; }
+.audioBar > div { display: grid; min-width: 0; gap: 3px; }
+.audioBar strong { font-size: 13px; }
+.audioBar span { color: var(--muted); font-size: 12px; }
+.audioBar button { flex: none; min-height: 42px; padding: 8px 14px; border-radius: 9px; background: var(--clay); color: white; }
+.room .audioBar button:enabled:hover { background: #863522; color: white; }
 .dailyCalendar { color: var(--muted); font-size: 12px; }
 .dailyCalendar summary { cursor: pointer; color: var(--clay); }
 .dailyCalendar > div { display: grid; grid-template-columns: repeat(7, 28px); gap: 6px; margin-top: 12px; }
