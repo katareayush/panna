@@ -18,6 +18,7 @@ import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/u
 import { authClient } from "../../lib/auth/client";
 import { dailyPick } from "../../lib/daily-pick";
 import { reconcileShelf } from "../../lib/reconcile-shelf";
+import { advanceAudioBookmark } from "../../lib/reading-progress";
 import type { ChatMessage, LanguageMoment, ReaderComfort, ReadingCue, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "../../lib/types";
 
 const storageKey = "panna:reader:v1";
@@ -203,7 +204,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
   const returningToBookmark = Boolean(bookmark && bookmark.savedAt < openedAt.current && resumedBookmarkAt !== bookmark.savedAt);
   const recallsForBook = recallAttempts.filter(attempt => attempt.documentId === selected.id);
   const latestRecall = bookmark && recallsForBook.filter(attempt => attempt.bookmarkSavedAt === bookmark.savedAt).slice(-1)[0];
-  const comparisonSource = bookmark && (bookmark.sourceExcerpt || (selected.pages?.[bookmark.page ?? 0] || selected.text).split(/\n\s*\n/)[bookmark.paragraph]?.trim().slice(0, 320));
+  const comparisonSource = bookmark && (bookmark.sourceExcerpt || (selected.pages?.[bookmark.thoughtPage ?? bookmark.page ?? 0] || selected.text).split(/\n\s*\n/)[bookmark.thoughtParagraph ?? bookmark.paragraph]?.trim().slice(0, 320));
   const currentPage = Math.min(pageByDoc[selected.id] ?? bookmark?.page ?? 0, (selected.pageCount || selected.pages?.length || 1) - 1);
   const pageCount = selected.pageCount || selected.pages?.length || 1;
   const pageText = selected.pages ? selected.pages[currentPage] || "" : selected.text;
@@ -646,7 +647,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
     event.preventDefault();
     const answer = recallAnswer.trim().slice(0, 500);
     if (!bookmark || !answer) return;
-    setRecallAttempts(previous => [...previous.filter(attempt => attempt.documentId !== selected.id || attempt.bookmarkSavedAt !== bookmark.savedAt), { documentId: selected.id, bookmarkSavedAt: bookmark.savedAt, answeredAt: Date.now(), answer, savedThought: bookmark.thought, sourcePage: bookmark.page, sourceParagraph: bookmark.paragraph, sourceExcerpt: bookmark.sourceExcerpt, sourceLocation: bookmark.externalLocation }].slice(-120));
+    setRecallAttempts(previous => [...previous.filter(attempt => attempt.documentId !== selected.id || attempt.bookmarkSavedAt !== bookmark.savedAt), { documentId: selected.id, bookmarkSavedAt: bookmark.savedAt, answeredAt: Date.now(), answer, savedThought: bookmark.thought, sourcePage: bookmark.thoughtPage ?? bookmark.page, sourceParagraph: bookmark.thoughtParagraph ?? bookmark.paragraph, sourceExcerpt: bookmark.sourceExcerpt, sourceLocation: bookmark.externalLocation }].slice(-120));
     setRecallOpen(false);
     setRecallAnswer("");
   }
@@ -770,7 +771,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
         const session: ReadingSession = { documentId: progress.documentId, dayKey: localReadingDay(new Date(endedAt)), startedAt: endedAt - listenedMs, endedAt, startPage: progress.startPage, startParagraph: progress.startParagraph, endPage: reached.page, endParagraph: reached.paragraph };
         setReadingSessions(previous => [...previous, session].slice(-240));
         if (qualifiesReadingDay(session)) setReadingDays(previous => [...new Set([...previous, session.dayKey!])].sort().slice(-365));
-        setBookmarks(previous => ({ ...previous, [progress.documentId]: { ...previous[progress.documentId], page: reached.page, paragraph: reached.paragraph, thought: previous[progress.documentId]?.thought || "", savedAt: endedAt } }));
+        setBookmarks(previous => ({ ...previous, [progress.documentId]: advanceAudioBookmark(previous[progress.documentId], reached.page, reached.paragraph, endedAt) }));
         setPageByDoc(previous => ({ ...previous, [progress.documentId]: reached.page }));
         setSavedNotice(t("audioStoppedSaved"));
       }
@@ -907,7 +908,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
       const endedAt = Date.now();
       const session: ReadingSession = { documentId, dayKey: localReadingDay(new Date(endedAt)), startedAt: endedAt - listenedMs, endedAt, startPage: target.startPage, startParagraph: target.startParagraph, endPage: target.endPage, endParagraph: target.endParagraph };
       setReadingSessions(previous => [...previous, session].slice(-240));
-      setBookmarks(previous => ({ ...previous, [documentId]: { page: target.endPage, paragraph: target.endParagraph, thought: "", savedAt: endedAt } }));
+      setBookmarks(previous => ({ ...previous, [documentId]: advanceAudioBookmark(previous[documentId], target.endPage, target.endParagraph, endedAt) }));
       setPageByDoc(previous => ({ ...previous, [documentId]: target.endPage }));
       if (qualifiesReadingDay(session)) setReadingDays(previous => [...new Set([...previous, localReadingDay(new Date(endedAt))])].sort().slice(-365));
       activeSession.current = null;
@@ -1326,7 +1327,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
           <small>{t("recallResult")} · {recallsForBook.length} {t("returnsPracticed")}</small>
           <div className={s.comparisonGrid}><div><strong>{t("youRemembered")}</strong><p>{latestRecall.answer}</p></div><div><strong>{t("youSaved")}</strong><p>{bookmark?.thought || t("noEarlierThought")}</p></div></div>
           {comparisonSource && <blockquote className={s.sourceExcerpt}><small>{t("sourcePassage")}</small><p>{comparisonSource}</p></blockquote>}
-          <button type="button" className={s.secondary} onClick={() => openSource(bookmark?.page, bookmark?.paragraph)}>{t("returnToSource")} · {bookmark?.externalLocation || (selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${(bookmark?.page ?? 0) + 1}` : `¶ ${(bookmark?.paragraph ?? 0) + 1}`)}</button>
+          <button type="button" className={s.secondary} onClick={() => openSource(bookmark?.thoughtPage ?? bookmark?.page, bookmark?.thoughtParagraph ?? bookmark?.paragraph)}>{t("returnToSource")} · {bookmark?.externalLocation || (selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${(bookmark?.thoughtPage ?? bookmark?.page ?? 0) + 1}` : `¶ ${(bookmark?.thoughtParagraph ?? bookmark?.paragraph ?? 0) + 1}`)}</button>
           <form className={s.reflectionForm} onSubmit={saveReflection}><h3>{t("compareHeading")}</h3><label htmlFor="reader-reflection">{t("comparePrompt")}</label><textarea id="reader-reflection" value={reflectionDraft} onChange={event => setReflectionDraft(event.target.value)} rows={3} maxLength={500} placeholder={t("comparePlaceholder")} /><div>{latestRecall.reflection && reflectionDraft.trim() === latestRecall.reflection && <small role="status">{t("reflectionSaved")}</small>}<button className={s.primary} disabled={!reflectionDraft.trim() || reflectionDraft.trim() === latestRecall.reflection}>{t("saveReflection")}</button></div></form>
           {recallsForBook.length > 1 && <details className={s.recallHistory}><summary>{t("earlierReturns")} ({recallsForBook.length - 1})</summary>{recallsForBook.filter(attempt => attempt !== latestRecall).slice(-5).reverse().map(attempt => <div key={`${attempt.bookmarkSavedAt}:${attempt.answeredAt}`}><small>{new Date(attempt.answeredAt).toLocaleDateString()}</small><p><strong>{t("youRemembered")}</strong> {attempt.answer}</p>{attempt.savedThought && <p><strong>{t("youSaved")}</strong> {attempt.savedThought}</p>}{attempt.reflection && <p><strong>{t("yourReflection")}</strong> {attempt.reflection}</p>}{attempt.sourceExcerpt && <blockquote className={s.sourceExcerpt}><small>{t("sourcePassage")}</small><p>{attempt.sourceExcerpt}</p></blockquote>}{(attempt.sourcePage !== undefined || attempt.sourceParagraph !== undefined) && <button type="button" className={s.secondary} onClick={() => openSource(attempt.sourcePage, attempt.sourceParagraph)}>{t("returnToSource")} · {attempt.sourceLocation || (selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${(attempt.sourcePage ?? 0) + 1}` : `¶ ${(attempt.sourceParagraph ?? 0) + 1}`)}</button>}</div>)}</details>}
         </section>}

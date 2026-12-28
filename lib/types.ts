@@ -52,6 +52,8 @@ export type ReadingBookmark = {
   externalLocation?: string;
   paragraph: number;
   thought: string;
+  thoughtPage?: number;
+  thoughtParagraph?: number;
   curiosity?: string;
   sourceExcerpt?: string;
   savedAt: number;

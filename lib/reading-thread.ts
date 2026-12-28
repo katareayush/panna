@@ -18,7 +18,7 @@ export type ThreadEntry = {
 
 export function threadEntries(sessions: ReadingSession[], recalls: RecallAttempt[], moments: LanguageMoment[]): ThreadEntry[] {
   return [
-    ...sessions.map(session => ({ id: `session:${session.documentId}:${session.endedAt}`, documentId: session.documentId, at: session.endedAt, page: session.endPage, paragraph: session.endParagraph, kind: "session" as const, thought: session.thought, question: session.curiosity || session.answeredQuestion, answer: session.questionAnswer || session.practiceAnswer, reflection: session.practiceFeedback, source: session.sourceExcerpt })),
+    ...sessions.filter(session => Boolean(session.thought?.trim() || session.curiosity?.trim() || session.answeredQuestion?.trim() || session.questionAnswer?.trim() || session.practiceAnswer?.trim() || session.practiceFeedback?.trim())).map(session => ({ id: `session:${session.documentId}:${session.endedAt}`, documentId: session.documentId, at: session.endedAt, page: session.endPage, paragraph: session.endParagraph, kind: "session" as const, thought: session.thought, question: session.curiosity || session.answeredQuestion, answer: session.questionAnswer || session.practiceAnswer, reflection: session.practiceFeedback, source: session.sourceExcerpt })),
     ...recalls.map(recall => ({ id: `recall:${recall.documentId}:${recall.answeredAt}`, documentId: recall.documentId, at: recall.answeredAt, page: recall.sourcePage || 0, paragraph: recall.sourceParagraph || 0, kind: "recall" as const, thought: recall.savedThought, answer: recall.answer, reflection: recall.reflection, source: recall.sourceExcerpt })),
     ...moments.map(moment => ({ id: `language:${moment.id}`, documentId: moment.documentId, at: moment.createdAt, page: moment.page, paragraph: moment.paragraph, kind: "language" as const, source: moment.source, translation: moment.translation, note: moment.note })),
   ].sort((a, b) => b.at - a.at);
@@ -27,7 +27,8 @@ export function threadEntries(sessions: ReadingSession[], recalls: RecallAttempt
 const common = new Set(["about", "after", "again", "before", "could", "every", "first", "found", "from", "their", "there", "these", "thing", "those", "through", "where", "which", "while", "would"]);
 
 function terms(entry: ThreadEntry): Set<string> {
-  const text = [entry.thought, entry.question, entry.answer, entry.reflection, entry.note, entry.source].filter(Boolean).join(" ").toLowerCase();
+  const readerWords = [entry.thought, entry.question, entry.answer, entry.reflection, entry.note].filter(Boolean).join(" ").trim();
+  const text = (readerWords || entry.source || "").toLowerCase();
   return new Set((text.match(/[\p{L}\p{N}]{4,}/gu) || []).filter(word => !common.has(word)));
 }
 
