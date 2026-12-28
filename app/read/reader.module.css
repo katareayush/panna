@@ -30,8 +30,9 @@
 .header .library { margin-left: auto; padding: 11px 16px; border-radius: 11px; }
 .header .savePlace { padding: 11px 14px; border-radius: 11px; color: var(--clay); }
 .header .accountLink { padding: 10px 13px; border: 1px solid var(--line); border-radius: 11px; color: var(--clay); font-weight: 600; white-space: nowrap; }
+.header .profileLink { margin-left: auto; padding: 10px 13px; color: var(--clay); font-weight: 600; white-space: nowrap; }
+.profileAccount { color: var(--muted); font-size: 13px; }
 .header .jump { display: none; }
-.header .focusCompanion { padding: 10px 12px; border-radius: 9px; color: var(--clay); white-space: nowrap; }
 .shelfAccount { margin: 0 10px 18px; padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .shelfAccount span { overflow: hidden; text-overflow: ellipsis; }
 .shelfAccount a, .shelfAccount button { color: var(--clay); white-space: nowrap; font-weight: 600; }
@@ -49,8 +50,6 @@
   align-items: start;
   padding-bottom: 64px;
 }
-.layoutFocused { width: min(860px, calc(100% - 40px)); margin-inline: auto; grid-template-columns: minmax(0, 1fr); }
-.layoutFocused .companion { display: none; }
 .companion {
   position: sticky;
   top: 110px;
@@ -101,24 +100,40 @@
 .dailyHeading { display: grid; gap: 6px; }
 .dailyHeading strong { font-size: clamp(21px, 2.5vw, 28px); line-height: 1.25; }
 .dailyHeading span { font-size: 13px; }
-.dailyExtras { border-top: 1px solid #e7d2bd; padding-top: 12px; color: var(--muted); font-size: 13px; }
-.dailyExtras summary { cursor: pointer; color: var(--clay); font-weight: 600; }
-.dailyExtras > div { display: grid; gap: 14px; padding-top: 16px; }
-.dailyExtras > div > p { margin: 0; line-height: 1.5; }
-.dailyExtras .secondary { width: fit-content; }
+.profileShortcut { width: fit-content; color: var(--clay); font-size: 12px; font-weight: 600; }
+.profileLayout { width: min(1080px, calc(100% - 40px)); margin: clamp(28px, 5vw, 64px) auto 80px; }
+.profileIntro { display: grid; justify-items: start; gap: 12px; margin-bottom: 30px; }
+.profileIntro small { color: var(--clay); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.profileIntro h1 { margin: 0; font-size: clamp(30px, 4vw, 44px); font-weight: 600; }
+.profileIntro p { margin: 0 0 8px; color: var(--muted); line-height: 1.5; }
+.profileGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.profileCard { display: grid; gap: 16px; min-width: 0; padding: 26px; border: 1px solid #decbb8; border-radius: 16px; background: #fffaf2; }
+.profileCard h2 { margin: 0; font-size: 21px; font-weight: 600; }
+.profileCard > p { margin: 0; color: var(--muted); line-height: 1.5; }
+.profileNumbers { display: flex; flex-wrap: wrap; gap: 24px; }
+.profileNumbers span { display: grid; gap: 3px; color: var(--muted); font-size: 12px; }
+.profileNumbers b { color: var(--ink); font-size: 24px; }
+.profileCard .dailyCalendar { border-top: 1px solid #e7d2bd; padding-top: 14px; }
+.profileCard .dailyCalendar > div { margin-top: 12px; }
+.profileCard .readingCue { display: grid; gap: 10px; border-top: 1px solid #e7d2bd; padding-top: 14px; }
+.profileCard .readingCue label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
+.profileCard .readingCue input, .profileCard .readingCue select { max-width: 100%; padding: 9px 11px; border: 1px solid #d4bda8; border-radius: 8px; background: white; color: var(--ink); }
+.profileCard .readingCue p { margin: 0; color: var(--muted); }
 .interestSetting { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
 .interestSetting input { min-width: 0; padding: 9px 11px; border: 1px solid #d4bda8; border-radius: 8px; background: white; color: var(--ink); font: inherit; font-size: 13px; }
 .dailyPanel > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .dailyPanel > p b, .dailyStats b { color: var(--ink); font-weight: 650; }
 .dailyActions { display: flex; flex-wrap: wrap; gap: 6px; }
 .dailyActions .secondary { padding: 10px 12px; }
-.dailyStats { display: flex; gap: 18px; flex-wrap: wrap; border-top: 1px solid #e7d2bd; padding-top: 12px; }
 .audioBar { position: fixed; z-index: 8; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px 12px 18px; border: 1px solid #c99f85; border-radius: 14px; background: #fffaf2; box-shadow: 0 12px 38px #3020153b; }
 .audioBar > div { display: grid; min-width: 0; gap: 3px; }
+.audioBar .audioBarActions { display: flex; flex: none; gap: 6px; }
 .audioBar strong { font-size: 13px; }
 .audioBar span { color: var(--muted); font-size: 12px; }
 .audioBar button { flex: none; min-height: 42px; padding: 8px 14px; border-radius: 9px; background: var(--clay); color: white; }
 .room .audioBar button:enabled:hover { background: #863522; color: white; }
+.audioBarActions button:last-child:not(:first-child) { background: #efe1d2; color: var(--clay); }
+.room .audioBarActions button:last-child:not(:first-child):enabled:hover { background: #e5cfba; color: var(--clay); }
 .dailyCalendar { color: var(--muted); font-size: 12px; }
 .dailyCalendar summary { cursor: pointer; color: var(--clay); }
 .dailyCalendar > div { display: grid; grid-template-columns: repeat(7, 28px); gap: 6px; margin-top: 12px; }
@@ -386,6 +401,7 @@
   .compose input, .dialog :is(input, textarea, select) { font-size: 16px; }
 }
 @media (max-width: 700px) {
+  .profileGrid { grid-template-columns: minmax(0, 1fr); }
   .bilingualPair { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .bilingualPair > div:last-child { border-left: 0; padding-left: 0; }
 }
@@ -397,8 +413,6 @@
   .header button, .header .library, .header .jump { padding: 10px; font-size: 13px; gap: 4px; }
   .header .savePlace { font-size: 0; gap: 0; }
   .header .savePlace svg { width: 19px; height: 19px; }
-  .header .focusCompanion { padding: 10px; }
-  .header .focusCompanion span { display: none; }
   .bookmarkBar { padding: 15px; gap: 14px; }
   .ritualTop { align-items: flex-start; flex-direction: column; gap: 12px; }
   .ritualBottom { align-items: stretch; flex-direction: column; }

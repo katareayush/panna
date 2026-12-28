@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import Image from "next/image";
 import SarvamCredit from "../SarvamCredit";
 import { accent } from "../fonts";
 import Brand from "../Brand";
@@ -65,7 +64,7 @@ function Icon({ name }: { name: keyof typeof paths }) {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
-export default function Reader() {
+export default function Reader({ view = "read" }: { view?: "read" | "profile" }) {
   const [custom, setCustom] = useState<ReadingDocument[]>([]);
   const [selectedId, setSelectedId] = useState(samples[0].id);
   const [cards, setCards] = useState<ReviewCard[]>([]);
@@ -113,6 +112,8 @@ export default function Reader() {
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
   const [readingAudio, setReadingAudio] = useState(false);
+  const [audioReady, setAudioReady] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
   const [selectedText, setSelectedText] = useState("");
   const [translationTarget, setTranslationTarget] = useState("hi-IN");
   const [translationScript, setTranslationScript] = useState<TranslationScript>("native");
@@ -128,7 +129,6 @@ export default function Reader() {
   const [translatedPages, setTranslatedPages] = useState<Record<string, PageTranslation>>({});
   const [pageScript, setPageScript] = useState<TranslationScript>("native");
   const [readTranslated, setReadTranslated] = useState(false);
-  const [readingFocus, setReadingFocus] = useState(false);
   const [dailyMode, setDailyMode] = useState(false);
   const [activeDailyMinutes, setActiveDailyMinutes] = useState<number | null>(null);
   const [translatingPage, setTranslatingPage] = useState(false);
@@ -171,6 +171,7 @@ export default function Reader() {
   const playingAudio = useRef<HTMLAudioElement | null>(null);
   const playingAudioUrl = useRef<string | null>(null);
   const audioProgress = useRef<{ documentId: string; startPage: number; startParagraph: number; page: number; paragraph: number; listenedMs: number } | null>(null);
+  const audioStartGate = useRef<((start: boolean) => void) | null>(null);
   const audioToken = useRef(0);
   const thread = useRef<HTMLDivElement>(null);
   const pendingSource = useRef<{ page: number; paragraph: number } | null>(null);
@@ -212,11 +213,9 @@ export default function Reader() {
   const daysThisWeek = weeklyReport.days;
   const comeback = (daysSinceReading(readingDays, today) || 0) >= 3;
   const goalMinutes = readingGoals[selected.id] || 5;
-  const dailyMinutes = activeDailyMinutes ?? (comeback ? 5 : goalMinutes);
+  const dailyMinutes = activeDailyMinutes ?? (comeback ? 5 : readingCue.routine.trim() ? readingCue.minutes : goalMinutes);
   const dailyTarget = dailyReadingTarget(selected, bookmark?.page ?? currentPage, bookmark?.paragraph ?? 0, dailyMinutes);
   const suggestedBook = dailyPick(library, interests, completedIds, bookmarks, todayKey);
-  const resumeBook = library.filter(item => !completedIds.includes(item.id) && bookmarks[item.id]).sort((a, b) => bookmarks[b.id].savedAt - bookmarks[a.id].savedAt)[0] || selected;
-  const resumePlace = bookmarks[resumeBook.id];
   const monthTrail = Array.from({ length: 28 }, (_, index) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 27 + index);
     return { key: localReadingDay(date), label: date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) };
@@ -510,6 +509,8 @@ export default function Reader() {
 
   useEffect(() => () => {
     audioToken.current++;
+    audioStartGate.current?.(false);
+    audioStartGate.current = null;
     if (recordingTimer.current) clearTimeout(recordingTimer.current);
     if (recorder.current?.state === "recording") { recorder.current.onstop = null; recorder.current.stop(); }
     recorder.current?.stream.getTracks().forEach(track => track.stop());
@@ -520,7 +521,6 @@ export default function Reader() {
   function selectReading(id: string) {
     stopAudio();
     activeSession.current = null;
-    setReadingFocus(false);
     setDailyMode(false);
     setActiveDailyMinutes(null);
     setThought(""); setCuriosity(""); setQuestionAnswer("");
@@ -544,7 +544,6 @@ export default function Reader() {
 
   function continueReading() {
     if (bookmark) setResumedBookmarkAt(bookmark.savedAt);
-    setReadingFocus(true);
     if (activeSession.current?.documentId !== selected.id) activeSession.current = { documentId: selected.id, startedAt: Date.now(), page: bookmark?.page ?? currentPage, paragraph: bookmark?.paragraph ?? 0 };
     if (selected.kind === "paper" && !selected.text.trim()) {
       requestAnimationFrame(() => document.getElementById("paper-tracker")?.scrollIntoView({ behavior: "smooth", block: "center" }));
@@ -554,22 +553,6 @@ export default function Reader() {
       if (bookmark?.page !== undefined) setPageByDoc(previous => ({ ...previous, [selected.id]: bookmark.page! }));
       requestAnimationFrame(() => document.getElementById("reading-source")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     }
-  }
-
-  function resumeLatest() {
-    const minutes = readingCue.routine.trim() ? readingCue.minutes : dailyMinutes;
-    if (resumeBook.id === selected.id) { startDailyReading(minutes); return; }
-    const place = bookmarks[resumeBook.id];
-    selectReading(resumeBook.id);
-    if (place) setResumedBookmarkAt(place.savedAt);
-    setReadingFocus(true);
-    setDailyMode(true);
-    setActiveDailyMinutes(minutes);
-    activeSession.current = { documentId: resumeBook.id, startedAt: Date.now(), page: place?.page ?? 0, paragraph: place?.paragraph ?? 0 };
-    if (resumeBook.kind === "paper" && !resumeBook.text.trim()) requestAnimationFrame(() => document.getElementById("paper-tracker")?.scrollIntoView({ behavior: "smooth", block: "center" }));
-    else pendingSource.current = { page: place?.page ?? 0, paragraph: place?.paragraph ?? 0 };
-    setPageByDoc(previous => ({ ...previous, [resumeBook.id]: place?.page ?? previous[resumeBook.id] ?? 0 }));
-    setShowOriginal(false);
   }
 
   function startDailyReading(minutes = dailyMinutes) {
@@ -755,13 +738,37 @@ export default function Reader() {
       audioProgress.current = null;
     }
     audioToken.current++;
+    audioStartGate.current?.(false);
+    audioStartGate.current = null;
     playingAudio.current?.pause();
     playingAudio.current = null;
     if (playingAudioUrl.current) URL.revokeObjectURL(playingAudioUrl.current);
     playingAudioUrl.current = null;
     setSpeakingIndex(null);
     setReadingAudio(false);
+    setAudioReady(false);
+    setAudioPlaying(false);
     setReadAlongPosition(null);
+  }
+
+  function playPreparedAudio() {
+    const start = audioStartGate.current;
+    audioStartGate.current = null;
+    if (start) { setAudioReady(false); start(true); }
+  }
+
+  async function waitForAudioStart(token: number) {
+    setAudioReady(true);
+    const started = await new Promise<boolean>((resolve, reject) => {
+      audioStartGate.current = start => {
+        if (!start || token !== audioToken.current || !playingAudio.current) { resolve(false); return; }
+        playingAudio.current.play().then(() => resolve(true), reject);
+      };
+    });
+    if (token !== audioToken.current) return false;
+    setAudioReady(false);
+    setAudioPlaying(started);
+    return started;
   }
 
   async function speakReply(content: string, index: number) {
@@ -778,7 +785,7 @@ export default function Reader() {
       playingAudio.current = player;
       player.onended = () => { if (token === audioToken.current) stopAudio(); };
       player.onerror = () => { if (token === audioToken.current) stopAudio(); };
-      await player.play();
+      if (!await waitForAudioStart(token)) return;
     } catch { if (token === audioToken.current) { stopAudio(); setError("Could not play this reply right now."); } }
   }
 
@@ -799,14 +806,11 @@ export default function Reader() {
     const documentId = selected.id;
     audioProgress.current = { documentId, startPage: target.startPage, startParagraph: target.startParagraph, page: target.startPage, paragraph: target.startParagraph, listenedMs: 0 };
     setReadingAudio(true);
-    setReadingFocus(true);
     setShowOriginal(false);
     setError("");
     let listenedMs = 0;
     try {
       for (const chunk of chunks) {
-        setReadAlongPosition({ page: chunk.page, paragraph: chunk.paragraph });
-        setPageByDoc(previous => ({ ...previous, [documentId]: chunk.page }));
         const response = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: chunk.text }) });
         if (!response.ok) throw new Error("Could not read this passage aloud.");
         const url = URL.createObjectURL(await response.blob());
@@ -814,22 +818,28 @@ export default function Reader() {
         playingAudioUrl.current = url;
         const player = new Audio(url);
         playingAudio.current = player;
-        const playedAt = Date.now();
-        await new Promise<void>((resolve, reject) => {
+        let playedAt = 0;
+        const playback = new Promise<void>((resolve, reject) => {
+          player.onplay = () => { playedAt = Date.now(); setAudioPlaying(true); };
           player.onended = () => {
-            const duration = Number.isFinite(player.duration) ? player.duration * 1000 : Date.now() - playedAt;
+            const duration = Number.isFinite(player.duration) ? player.duration * 1000 : playedAt ? Date.now() - playedAt : 0;
             listenedMs += duration;
             if (audioProgress.current?.documentId === documentId) audioProgress.current = { ...audioProgress.current, page: chunk.page, paragraph: chunk.paragraph, listenedMs };
             resolve();
           };
           player.onpause = () => { if (token !== audioToken.current) resolve(); };
           player.onerror = () => reject(new Error("Audio playback failed."));
-          void player.play().catch(reject);
         });
+        void playback.catch(() => {});
+        if (!await waitForAudioStart(token)) return;
+        setReadAlongPosition({ page: chunk.page, paragraph: chunk.paragraph });
+        setPageByDoc(previous => ({ ...previous, [documentId]: chunk.page }));
+        await playback;
         if (token !== audioToken.current) return;
         URL.revokeObjectURL(url);
         playingAudioUrl.current = null;
         playingAudio.current = null;
+        setAudioPlaying(false);
       }
       if (token !== audioToken.current) return;
       const endedAt = Date.now();
@@ -883,7 +893,6 @@ export default function Reader() {
     if (qualifiesReadingDay(session)) setReadingDays(previous => [...new Set([...previous, session.dayKey!])].sort().slice(-365));
     activeSession.current = null;
     setPaperPageDraft("");
-    setReadingFocus(false);
     setSavedNotice(`Saved page ${page}. Next time, continue from here.`);
   }
 
@@ -933,7 +942,6 @@ export default function Reader() {
     activeSession.current = null;
     setRecallOpen(false); setReturnBrief(null);
     setShowStop(false);
-    setReadingFocus(false);
     setDailyMode(false);
     setActiveDailyMinutes(null);
     setThought(""); setCuriosity(""); setQuestionAnswer(""); setKindleLocation("");
@@ -1101,8 +1109,8 @@ export default function Reader() {
   async function send(text: string = prompt) {
     const message = text.trim();
     if (!message || busy || !selected || currentPassage.trim().length < 80) { if (currentPassage.trim().length < 80) setError("Sarvam Vision found too little text on this page for discussion."); return; }
-    setBusy(true); setError(""); setPrompt(""); setPanel("discuss"); setReadingFocus(false);
-    if (readingFocus || window.innerWidth <= 900) requestAnimationFrame(() => document.getElementById("companion")?.scrollIntoView({ behavior: "auto", block: "start" }));
+    setBusy(true); setError(""); setPrompt(""); setPanel("discuss");
+    if (window.innerWidth <= 900) requestAnimationFrame(() => document.getElementById("companion")?.scrollIntoView({ behavior: "auto", block: "start" }));
     const history = messages.slice(-10);
     setMessagesByDoc(previous => ({ ...previous, [selected.id]: [...history, { role: "user" as const, content: message }] }));
     try {
@@ -1125,7 +1133,8 @@ export default function Reader() {
       if (!result.card?.question || !result.card.answer) throw new Error("No review card was returned.");
       const card = result.card;
       setCards(previous => [{ question: card.question, answer: card.answer, id: crypto.randomUUID(), documentId: selected.id, page: currentPage, languageCode: uiLanguage, dueAt: Date.now(), streak: 0 }, ...previous].slice(0, 60));
-      setPanel("review"); setReadingFocus(false);
+      setPanel("review");
+      if (window.innerWidth <= 900) requestAnimationFrame(() => document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (error) { setError(error instanceof Error ? error.message : "Could not make a card."); }
     finally { setCardBusy(false); }
   }
@@ -1141,6 +1150,23 @@ export default function Reader() {
     <Icon name="plus" />{cardBusy ? t("makingCard") : t("newCard")}
   </button>;
 
+  if (view === "profile" && !ready) return <main className={s.room} lang={uiLanguage.split("-")[0]}><header className={s.header}><Brand className={s.brand} /><a className={s.profileLink} href="/read">← {t("backToReading")}</a></header><div className={s.profileLayout}><p>{t("openingShelf")}</p></div></main>;
+
+  if (view === "profile") return <main className={s.room} lang={uiLanguage.split("-")[0]}>
+    <header className={s.header}><Brand className={s.brand} /><a className={s.profileLink} href="/read">← {t("backToReading")}</a><LanguagePicker value={uiLanguage} onChange={setUiLanguage} label={t("languageLabel")} />{account ? <span className={s.profileAccount}>{account.name}</span> : <a className={s.accountLink} href="/auth">{t("authSignIn")}</a>}</header>
+    <div className={s.profileLayout}>
+      <div className={s.profileIntro}><small>{t("readingProfile")}</small><h1>{t("yourReadingHabit")}</h1><p>{t("profileIntro")}</p></div>
+      <div className={s.profileGrid}>
+        <section className={s.profileCard}><h2>{t("weeklyReport")}</h2><div className={s.profileNumbers}><span><b>{daysThisWeek}/7</b>{t("readingDays")}</span><span><b>{streak}</b>{t("dailyStreak")}</span><span><b>{weeklyReport.sessions}</b>{t("weeklySessions")}</span></div><p>{t("weeklyPrevious")}: {weeklyReport.previousDays}/7 · {t("weeklyBooks")}: {weeklyReport.books}</p><div className={s.dailyCalendar}><strong>{t("dailyCalendar")}</strong><div>{monthTrail.map(item => <span key={item.key} className={readingDays.includes(item.key) ? s.activeCalendarDay : undefined} title={item.label} aria-label={`${item.label}: ${readingDays.includes(item.key) ? "read" : "not recorded"}`}>{Number(item.key.slice(-2))}</span>)}</div><p>{t("dailyCountNote")}</p></div></section>
+        <section className={s.profileCard}><h2>{t("setSessionGoal")}</h2><p>{selected.title}</p><label className={s.goalPicker}>{t("nextSession")}<select value={goalMinutes} onChange={event => setReadingGoals(previous => ({ ...previous, [selected.id]: Number(event.target.value) }))} aria-label={t("nextSession")}>{[...readingMinutes, ...(goalMinutes === 20 ? [20] : [])].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label><div className={s.readingCue}><strong>{t("cueTitle")}</strong><label>{t("cueAfter")} <input value={readingCue.routine} onChange={event => setReadingCue(previous => ({ ...previous, routine: event.target.value.slice(0, 80) }))} placeholder={t("cuePlaceholder")} maxLength={80} /></label><label>{t("cueReadFor")} <select value={readingCue.minutes} onChange={event => setReadingCue(previous => ({ ...previous, minutes: Number(event.target.value) }))}>{[5, 10, 15].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label>{readingCue.routine.trim() && <p>{t("cueAfter")} {readingCue.routine.trim()}, {t("cueReadFor")} {readingCue.minutes} {t("minutes")}.</p>}</div></section>
+        <section className={s.profileCard}><h2>{t("dailyInterests")}</h2><label className={s.interestSetting}><input value={interests} onChange={event => setInterests(event.target.value.slice(0, 120))} placeholder={t("dailyInterestsPlaceholder")} aria-label={t("dailyInterests")} maxLength={120} /></label>{suggestedBook && <p>{t("dailyPick")}: <b>{suggestedBook.title}</b></p>}</section>
+        <section className={s.profileCard}><h2>{t("reminderSettings")}</h2><div className={s.reminderSettings}>{account ? <><label><input type="checkbox" checked={Boolean(reminder?.enabled)} onChange={event => setReminder({ enabled: event.target.checked, timeZone: browserTimeZone, hour: reminder?.hour ?? null })} />{t("reminderOptIn")}</label>{reminder?.enabled && <label>{t("reminderTime")}<select value={reminder.hour ?? "auto"} onChange={event => setReminder(previous => ({ enabled: true, timeZone: previous?.timeZone || browserTimeZone, hour: event.target.value === "auto" ? null : Number(event.target.value) }))}><option value="auto">{t("reminderSuggested")} · {new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, reminderSuggestion))}</option>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, hour))}</option>)}</select><small>{reminderZone}</small></label>}{!remindersAvailable && <p>{t("reminderSetupPending")}</p>}</> : <p>{t("reminderSignIn")} <a href="/auth">{t("accountAction")}</a></p>}</div></section>
+        <section className={s.profileCard}><h2>{t("habitCoach")}</h2><div className={s.habitCoach}><label>{t("habitObstacle")}<select value={habitObstacle} onChange={event => { setHabitObstacle(event.target.value); setCoachAdvice(null); }}><option value="">{t("habitChoose")}</option><option value="forget">{t("habitForget")}</option><option value="time">{t("habitTime")}</option><option value="overwhelmed">{t("habitOverwhelmed")}</option><option value="interest">{t("habitInterest")}</option></select></label><button type="button" className={s.secondary} disabled={!habitObstacle || coachBusy} onClick={() => void askHabitCoach()}>{coachBusy ? t("thinking") : t("habitAsk")}</button>{coachAdvice && <div><p>{coachAdvice.message}</p><p><b>{t("habitNext")}</b> {coachAdvice.nextAction}</p><button type="button" className={s.secondary} onClick={() => { setReadingGoals(previous => ({ ...previous, [selected.id]: coachAdvice.goalMinutes })); setCoachAdvice(null); }}>{t("habitUseGoal")} · {coachAdvice.goalMinutes} {t("minutes")}</button></div>}</div></section>
+        <section className={s.profileCard}><h2>{t("pilotFeedbackTitle")}</h2><div className={s.pilotFeedback}><form onSubmit={event => void sendPilotFeedback(event)}><label>{t("pilotFeedbackKind")}<select value={feedbackCategory} onChange={event => setFeedbackCategory(event.target.value)}><option value="stuck">{t("pilotFeedbackStuck")}</option><option value="worked">{t("pilotFeedbackWorked")}</option><option value="idea">{t("pilotFeedbackIdea")}</option></select></label><label>{t("pilotFeedbackWhere")}<select value={feedbackStage} onChange={event => setFeedbackStage(event.target.value)}><option value="getting_started">{t("pilotStageStart")}</option><option value="daily">{t("pilotStageDaily")}</option><option value="reading">{t("pilotStageReading")}</option><option value="returning">{t("pilotStageReturn")}</option><option value="reminder">{t("pilotStageReminder")}</option><option value="offline">{t("pilotStageOffline")}</option><option value="other">{t("pilotStageOther")}</option></select></label><label>{t("pilotFeedbackPrompt")}<textarea value={feedbackNote} onChange={event => setFeedbackNote(event.target.value.slice(0, 1000))} minLength={5} maxLength={1000} rows={3} required /></label>{account && <label className={s.pilotContact}><input type="checkbox" checked={feedbackContact} onChange={event => setFeedbackContact(event.target.checked)} />{t("pilotFeedbackContact")}</label>}<button type="submit" className={s.secondary} disabled={feedbackBusy || feedbackNote.trim().length < 5}>{feedbackBusy ? t("pilotFeedbackSending") : t("pilotFeedbackSend")}</button>{feedbackStatus && <p role="status">{feedbackStatus}</p>}</form></div></section>
+      </div>
+    </div>
+  </main>;
+
   return <main className={s.room} lang={uiLanguage.split("-")[0]}>
     <header className={s.header}>
       <Brand className={s.brand} />
@@ -1148,15 +1174,15 @@ export default function Reader() {
       <button className={s.savePlace} onClick={() => { setShowStop(true); setSavedNotice(""); setError(""); }}><Icon name="book" />{t("savePlace")}</button>
       <LanguagePicker value={uiLanguage} onChange={setUiLanguage} label={t("languageLabel")} />
       {account ? <button className={s.accountLink} onClick={() => shelf.current?.showModal()}>{t("accountMenu")}</button> : <a className={s.accountLink} href="/auth">{t("authSignIn")}</a>}
-      {readingFocus ? <button className={s.focusCompanion} onClick={() => { setReadingFocus(false); requestAnimationFrame(() => document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" })); }} aria-label={t("showCompanion")}><Icon name="chat" /><span>{t("showCompanion")}</span></button> : <a href="#companion" className={s.jump} aria-label={t("companion")}><Icon name="chat" /></a>}
+      <a href="#companion" className={s.jump} aria-label={t("companion")}><Icon name="chat" /></a>
       <button className={s.primary} disabled={busy} onClick={() => openAdd("paste")}>
         <Icon name="plus" />{t("add")}
       </button>
     </header>
 
     {(readingAudio || speakingIndex !== null) && <div className={s.audioBar} role="status" aria-live="polite">
-      <div><strong>{readingAudio ? t("readAlong") : t("speaking")}</strong><span>{readingAudio ? readAlongPosition ? `${selected.pages ? `${t("page")} ${readAlongPosition.page + 1} · ` : ""}${t("dailyParagraph")} ${readAlongPosition.paragraph + 1}` : t("audioPreparing") : selected.title}</span></div>
-      <button type="button" onClick={stopAudio}>{t("stopAudio")}</button>
+      <div><strong>{readingAudio ? t("readAlong") : audioPlaying ? t("speaking") : t("listen")}</strong><span>{audioReady ? t("audioReady") : !audioPlaying ? t("audioPreparing") : readingAudio && readAlongPosition ? `${selected.pages ? `${t("page")} ${readAlongPosition.page + 1} · ` : ""}${t("dailyParagraph")} ${readAlongPosition.paragraph + 1}` : selected.title}</span></div>
+      <div className={s.audioBarActions}>{audioReady && <button type="button" onClick={playPreparedAudio}>{t("playAudio")}</button>}<button type="button" onClick={stopAudio}>{t("stopAudio")}</button></div>
     </div>}
 
     <dialog ref={shelf} className={`${s.dialog} ${s.shelf}`} aria-label="My shelf">
@@ -1186,7 +1212,7 @@ export default function Reader() {
       <details className={s.storageNote}><summary>{t("storageSummary")}</summary><p>{t("storageDetail")}</p></details>
     </dialog>
 
-    <div className={`${s.layout} ${readingFocus ? s.layoutFocused : ""}`}>
+    <div className={s.layout}>
       <article className={s.paper}>
         <section className={s.bookmarkBar} aria-label="Reading habit">
           {ready ? <>
@@ -1194,36 +1220,12 @@ export default function Reader() {
             <div className={s.dailyHeading}><small>{t("pannaDaily")}</small><strong>{selected.title}</strong><span>{readingDays.includes(todayKey) ? t("dailyDone") : comeback ? t("comebackTitle") : bookmark ? t("readyWhenYouAre") : t("dailyReady")}</span></div>
             {comeback && <p>{t("comebackHint")}</p>}
             {selected.kind === "paper" && !selected.text ? <p>{t("paperDailyPrompt")}</p> : <p><b>{dailyMinutes} {t("minutes")}</b> · {t("dailyThrough")} {selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${dailyTarget.endPage + 1}, ` : ""}{t("dailyParagraph")} {dailyTarget.endParagraph + 1}</p>}
-            {selected.kind === "paper" && !selected.text ? <button type="button" className={s.primary} onClick={continueReading}>{t("paperStart")} →</button> : <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{t("dailyStart")} →</button>{dailyMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}<button type="button" className={s.secondary} onClick={() => void listenDaily()}>{readingAudio ? t("stopAudio") : t("readAlong")}</button></div>}
-            <div className={s.dailyStats}><span><b>{daysThisWeek}/7</b> {t("readingDays")}</span><span><b>{streak}</b> {t("dailyStreak")}</span></div>
-            <details className={s.dailyExtras}><summary>{t("readingOptions")}</summary><div>
-            {resumeBook.id !== selected.id && <button type="button" className={s.secondary} onClick={resumeLatest}>{t("continueHeading")}: {resumeBook.title} →</button>}
-            <label className={s.interestSetting}>{t("dailyInterests")}<input value={interests} onChange={event => setInterests(event.target.value.slice(0, 120))} placeholder={t("dailyInterestsPlaceholder")} maxLength={120} /></label>
-            {suggestedBook && suggestedBook.id !== selected.id && <p>{t("dailyPick")}: <b>{suggestedBook.title}</b> <button type="button" className={s.secondary} onClick={() => selectReading(suggestedBook.id)}>{t("dailyOpenPick")}</button></p>}
-            <details className={s.readingCue}><summary>{t("cueTitle")}</summary><label>{t("cueAfter")} <input value={readingCue.routine} onChange={event => setReadingCue(previous => ({ ...previous, routine: event.target.value.slice(0, 80) }))} placeholder={t("cuePlaceholder")} maxLength={80} /></label><label>{t("cueReadFor")} <select value={readingCue.minutes} onChange={event => setReadingCue(previous => ({ ...previous, minutes: Number(event.target.value) }))}>{[5, 10, 15].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label>{readingCue.routine.trim() && <p>{t("cueAfter")} {readingCue.routine.trim()}, {t("cueReadFor")} {readingCue.minutes} {t("minutes")}.</p>}</details>
-            <details className={s.goalDisclosure}><summary>{t("setSessionGoal")}</summary><label className={s.goalPicker}>{t("nextSession")}<select value={goalMinutes} onChange={event => setReadingGoals(previous => ({ ...previous, [selected.id]: Number(event.target.value) }))} aria-label={t("nextSession")}>{[...readingMinutes, ...(goalMinutes === 20 ? [20] : [])].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}</select></label></details>
-            <details className={s.weeklyReport}><summary>{t("weeklyReport")}</summary><p>{t("weeklyDays")}: <b>{weeklyReport.days}/7</b> · {t("weeklyPrevious")}: {weeklyReport.previousDays}/7</p><p>{t("weeklySessions")}: {weeklyReport.sessions} · {t("weeklyBooks")}: {weeklyReport.books}</p></details>
-            <details className={s.reminderSettings}><summary>{t("reminderSettings")}</summary>{account ? <><label><input type="checkbox" checked={Boolean(reminder?.enabled)} onChange={event => setReminder({ enabled: event.target.checked, timeZone: browserTimeZone, hour: reminder?.hour ?? null })} />{t("reminderOptIn")}</label>{reminder?.enabled && <label>{t("reminderTime")}<select value={reminder.hour ?? "auto"} onChange={event => setReminder(previous => ({ enabled: true, timeZone: previous?.timeZone || browserTimeZone, hour: event.target.value === "auto" ? null : Number(event.target.value) }))}><option value="auto">{t("reminderSuggested")} · {new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, reminderSuggestion))}</option>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2020, 0, 1, hour))}</option>)}</select><small>{reminderZone}</small></label>}{!remindersAvailable && <p>{t("reminderSetupPending")}</p>}</> : <p>{t("reminderSignIn")} <a href="/auth">{t("accountAction")}</a></p>}</details>
-            <details className={s.habitCoach}><summary>{t("habitCoach")}</summary><label>{t("habitObstacle")}<select value={habitObstacle} onChange={event => { setHabitObstacle(event.target.value); setCoachAdvice(null); }}><option value="">{t("habitChoose")}</option><option value="forget">{t("habitForget")}</option><option value="time">{t("habitTime")}</option><option value="overwhelmed">{t("habitOverwhelmed")}</option><option value="interest">{t("habitInterest")}</option></select></label><button type="button" className={s.secondary} disabled={!habitObstacle || coachBusy} onClick={() => void askHabitCoach()}>{coachBusy ? t("thinking") : t("habitAsk")}</button>{coachAdvice && <div><p>{coachAdvice.message}</p><p><b>{t("habitNext")}</b> {coachAdvice.nextAction}</p><button type="button" className={s.secondary} onClick={() => { setReadingGoals(previous => ({ ...previous, [selected.id]: coachAdvice.goalMinutes })); setCoachAdvice(null); }}>{t("habitUseGoal")} · {coachAdvice.goalMinutes} {t("minutes")}</button></div>}</details>
-            <details className={s.dailyCalendar}><summary>{t("dailyCalendar")}</summary><div>{monthTrail.map(item => <span key={item.key} className={readingDays.includes(item.key) ? s.activeCalendarDay : undefined} title={item.label} aria-label={`${item.label}: ${readingDays.includes(item.key) ? "read" : "not recorded"}`}>{Number(item.key.slice(-2))}</span>)}</div><p>{t("dailyCountNote")}</p></details>
-            <details className={s.pilotFeedback}><summary>{t("pilotFeedbackTitle")}</summary><form onSubmit={event => void sendPilotFeedback(event)}>
-              <label>{t("pilotFeedbackKind")}<select value={feedbackCategory} onChange={event => setFeedbackCategory(event.target.value)}><option value="stuck">{t("pilotFeedbackStuck")}</option><option value="worked">{t("pilotFeedbackWorked")}</option><option value="idea">{t("pilotFeedbackIdea")}</option></select></label>
-              <label>{t("pilotFeedbackWhere")}<select value={feedbackStage} onChange={event => setFeedbackStage(event.target.value)}><option value="getting_started">{t("pilotStageStart")}</option><option value="daily">{t("pilotStageDaily")}</option><option value="reading">{t("pilotStageReading")}</option><option value="returning">{t("pilotStageReturn")}</option><option value="reminder">{t("pilotStageReminder")}</option><option value="offline">{t("pilotStageOffline")}</option><option value="other">{t("pilotStageOther")}</option></select></label>
-              <label>{t("pilotFeedbackPrompt")}<textarea value={feedbackNote} onChange={event => setFeedbackNote(event.target.value.slice(0, 1000))} minLength={5} maxLength={1000} rows={3} required /></label>
-              {account && <label className={s.pilotContact}><input type="checkbox" checked={feedbackContact} onChange={event => setFeedbackContact(event.target.checked)} />{t("pilotFeedbackContact")}</label>}
-              <button type="submit" className={s.secondary} disabled={feedbackBusy || feedbackNote.trim().length < 5}>{feedbackBusy ? t("pilotFeedbackSending") : t("pilotFeedbackSend")}</button>
-              {feedbackStatus && <p role="status">{feedbackStatus}</p>}
-            </form></details>
-            </div></details>
+            {selected.kind === "paper" && !selected.text ? <button type="button" className={s.primary} onClick={continueReading}>{t("paperStart")} →</button> : <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{bookmark ? t("continueReading") : t("dailyStart")} →</button>{dailyMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}<button type="button" className={s.secondary} onClick={() => audioReady ? playPreparedAudio() : void listenDaily()}>{audioReady ? t("playAudio") : readingAudio ? t("stopAudio") : t("readAlong")}</button></div>}
+            <a className={s.profileShortcut} href="/profile" onClick={stopAudio}>{t("readingProfile")} →</a>
+            {returningToBookmark && bookmark && !latestRecall && <button type="button" className={s.profileShortcut} onClick={() => { setRecallOpen(true); setReturnBrief(null); setError(""); }}>{t("recallFirst")}</button>}
+            {bookmark && latestRecall && <button type="button" className={s.profileShortcut} disabled={returnBusy} onClick={prepareReturn}>{returnBusy ? t("preparingReturn") : t("returnBrief")}</button>}
           </div>
           {returningToBookmark && bookmark?.curiosity && <div className={s.readingThread}><small>{t("yourQuestion")}</small><p>{bookmark.curiosity}</p><button type="button" onClick={() => speakReply(bookmark.curiosity!, -1)} disabled={speakingIndex === -1}>{speakingIndex === -1 ? t("speaking") : t("listen")}</button></div>}
-          {(returningToBookmark || dueCards.length > 0) && <div className={s.ritualBottom}>
-            <div className={s.returnActions}>
-              {returningToBookmark && bookmark && !latestRecall && <button className={s.secondary} onClick={() => { setRecallOpen(true); setReturnBrief(null); setError(""); }}>{t("recallFirst")}</button>}
-              {bookmark && latestRecall && <button className={s.secondary} disabled={returnBusy} onClick={prepareReturn}>{returnBusy ? t("preparingReturn") : t("returnBrief")}</button>}
-              {dueCards.length > 0 && <button className={s.secondary} onClick={() => { setPanel("review"); document.getElementById("companion")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{t("reviewIdeas")} ({dueCards.length})</button>}
-            </div>
-          </div>}
           {sessionsForBook.some(session => session.thought || session.curiosity || session.questionAnswer || session.practiceAnswer) && <details className={s.threadHistory}><summary>{t("threadHistory")} ({sessionsForBook.length})</summary>{sessionsForBook.filter(session => session.thought || session.curiosity || session.questionAnswer || session.practiceAnswer).slice(-5).reverse().map(session => <div key={session.endedAt}><small>{new Date(session.endedAt).toLocaleDateString()}</small>{session.thought && <p>{session.thought}</p>}{session.curiosity && <p><strong>{t("yourQuestion")}</strong> {session.curiosity}</p>}{session.answeredQuestion && <p><strong>{t("youAnswered")}</strong> {session.answeredQuestion}</p>}{session.questionAnswer && <p>{session.questionAnswer}</p>}{session.practiceQuestion && <p><strong>{t("practiceQuestion")}</strong> {session.practiceQuestion}</p>}{session.practiceAnswer && <p><strong>{t("youExplained")}</strong> {session.practiceAnswer}</p>}{session.practiceFeedback && <p><strong>{t("pannaNoticed")}</strong> {session.practiceFeedback}</p>}<button type="button" onClick={() => openSource(session.endPage, session.endParagraph)}>{t("returnToSource")} →</button></div>)}</details>}
           </> : <p className={s.loadingRitual}>{t("openingShelf")}</p>}
         </section>
@@ -1271,7 +1273,6 @@ export default function Reader() {
           {originalUrl ? selected.originalType === "pdf" ? <PdfPage url={originalUrl} pageNumber={currentPage + 1} title={selected.title} loading={t("loadingOriginal")} unavailable={t("originalUnavailable")} zoomIn={t("zoomIn")} zoomOut={t("zoomOut")} pageLabel={t("page")} /> : <img src={originalUrl} alt={`${selected.title}, ${t("page")} ${currentPage + 1}`} /> : <p>{t("loadingOriginal")}</p>}
           <p>{t("selectLineTip")}</p>
         </div>}
-        {selected.source === "Panna original" && <Image className={s.scene} src="/images/bookshop.webp" alt="A little bookshop on a rainy lane in Old Delhi" width={1800} height={600} unoptimized preload />}
         {(!selected.originalType || !showOriginal) && <div className={s.story}>
           <div className={s.tools}>
             <span>{selected.source}</span>

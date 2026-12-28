@@ -1,4 +1,4 @@
-export const uiCopyVersion = 39;
+export const uiCopyVersion = 41;
 
 export const uiCopy = {
   continueHeading: "Continue reading",
@@ -11,8 +11,13 @@ export const uiCopy = {
   paperStart: "Start reading",
   readAlong: "Read along with audio",
   audioPreparing: "Preparing audio…",
+  audioReady: "Ready when you are",
+  playAudio: "Play audio",
   audioStoppedSaved: "Audio stopped. Your place was saved.",
-  readingOptions: "Reading options and progress",
+  readingProfile: "Reading profile",
+  yourReadingHabit: "Your reading habit",
+  profileIntro: "Set your routine and see your progress here. Your book stays on the reading screen.",
+  backToReading: "Back to reading",
   appearance: "Reading appearance",
   spacing: "Spacing",
   compact: "Compact",
