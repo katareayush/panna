@@ -10,9 +10,10 @@ import ReadingThread from "./ReadingThread";
 import s from "./reader.module.css";
 import { samples } from "../../lib/samples";
 import { deleteOriginal, loadOriginal, saveOriginal } from "../../lib/local-files";
+import { clearLocalShelf, loadLocalShelf, saveLocalShelf } from "../../lib/local-shelf";
 import { parseKindleClippings } from "../../lib/kindle";
 import { trailExcerpts } from "../../lib/trail-excerpts";
-import { audioChunks, dailyReadingTarget, daysSinceReading, localReadingDay, qualifiesReadingDay, readingMinutes, readingPagesFromText, readingStreak, segmentReadingText, verifiedReadingDays, weeklyReadingReport } from "../../lib/daily-reading";
+import { adjacentReadableParagraph, audioChunks, dailyReadingTarget, daysSinceReading, localReadingDay, qualifiesReadingDay, readingMinutes, readingPagesFromText, readingStreak, segmentReadingText, verifiedReadingDays, weeklyReadingReport } from "../../lib/daily-reading";
 import { suggestedReminderHour } from "../../lib/reminders";
 import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/ui-copy";
 import { authClient } from "../../lib/auth/client";
@@ -21,7 +22,6 @@ import { reconcileShelf } from "../../lib/reconcile-shelf";
 import { advanceAudioBookmark } from "../../lib/reading-progress";
 import type { ChatMessage, LanguageMoment, ReaderComfort, ReadingCue, ReadingBookmark, ReadingDocument, ReadingReminder, ReadingSession, RecallAttempt, ReviewCard } from "../../lib/types";
 
-const storageKey = "panna:reader:v1";
 const dirtyKey = "panna:reader:pending-sync";
 const day = 24 * 60 * 60 * 1000;
 type TranslationScript = "native" | "roman";
@@ -130,6 +130,8 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
   const [pageByDoc, setPageByDoc] = useState<Record<string, number>>({});
   const [showOriginal, setShowOriginal] = useState(false);
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
+  const [epubImageUrls, setEpubImageUrls] = useState<Record<string, string>>({});
+  const [epubImagesUnavailable, setEpubImagesUnavailable] = useState(false);
   const [originalStatus, setOriginalStatus] = useState<"loading" | "ready" | "missing">("loading");
   const [uiLanguage, setUiLanguage] = useState("en-IN");
   const [localizedCopy, setLocalizedCopy] = useState<Partial<Record<UiKey, string>>>({});
@@ -180,6 +182,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
   const playingAudioUrl = useRef<string | null>(null);
   const audioProgress = useRef<{ documentId: string; startPage: number; startParagraph: number; page: number; paragraph: number; listenedMs: number } | null>(null);
   const audioStartGate = useRef<((start: boolean) => void) | null>(null);
+  const continuousAudio = useRef(false);
   const audioToken = useRef(0);
   const lastAudioParagraph = useRef<{ page: number; paragraph: number } | null>(null);
   const thread = useRef<HTMLDivElement>(null);
@@ -187,6 +190,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
   const openedThreadSource = useRef(false);
   const cloudReady = useRef(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const localSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const saveVersion = useRef(0);
   const openedAt = useRef(Date.now());
   const activeSession = useRef<{ documentId: string; startedAt: number; page: number; paragraph: number } | null>(null);
@@ -208,6 +212,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
   const currentPage = Math.min(pageByDoc[selected.id] ?? bookmark?.page ?? 0, (selected.pageCount || selected.pages?.length || 1) - 1);
   const pageCount = selected.pageCount || selected.pages?.length || 1;
   const pageText = selected.pages ? selected.pages[currentPage] || "" : selected.text;
+  const epubImagesByParagraph = new Map((selected.epubImages || []).filter(image => image.page === currentPage).map(image => [image.paragraph, image]));
   const pageLocation = selected.locations?.[currentPage];
   const originalFileId = selected.kind === "paper" ? `${selected.id}:page:${currentPage}` : selected.id;
   const translatedPageKey = `${selected.id}:${currentPage}:${uiLanguage}:${pageScript}`;
@@ -237,7 +242,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
     let cancelled = false;
     async function hydrate() {
       let stored: StoredShelf = {};
-      try { stored = JSON.parse(localStorage.getItem(storageKey) || "{}"); } catch { /* Start with samples. */ }
+      try { stored = JSON.parse(await loadLocalShelf() || "{}"); } catch { /* Start with samples. */ }
       try {
         const response = await fetch("/api/library", { cache: "no-store" });
         if (!response.ok) throw new Error("Library unavailable");
@@ -284,8 +289,9 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
     if (!ready) return;
     const snapshot = { custom, selectedId, cards, messagesByDoc, completedIds, bookmarks, readingDays, readingDayVersion: 2, readingSessions, languageMoments, pageByDoc, readingGoals, reminder, habitObstacle, recallAttempts, uiLanguage, interests, readingCue, comfort, paperProgress, audioSpeed };
     const serialized = JSON.stringify(snapshot);
-    try { localStorage.setItem(storageKey, serialized); localStorage.setItem(dirtyKey, "1"); localStorage.setItem("panna:language", uiLanguage); }
-    catch { setError("This browser could not save your reading. Try a smaller passage."); }
+    localStorage.setItem(dirtyKey, "1");
+    localStorage.setItem("panna:language", uiLanguage);
+    localSaveQueue.current = localSaveQueue.current.catch(() => {}).then(() => saveLocalShelf(serialized)).catch(() => { setError("This browser could not save your reading. Try a smaller passage."); });
     if (!cloudReady.current) return;
     const version = ++saveVersion.current;
     setSyncStatus("saving");
@@ -313,7 +319,8 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
         if (!response.ok) throw new Error("Library unavailable");
         const remote = await response.json() as { state?: StoredShelf | null };
         if (localStorage.getItem(dirtyKey) === "1" && remote.state) {
-          const local = JSON.parse(localStorage.getItem(storageKey) || "{}") as StoredShelf;
+          await localSaveQueue.current;
+          const local = JSON.parse(await loadLocalShelf() || "{}") as StoredShelf;
           const merged = reconcileShelf(remote.state, local);
           if (merged.custom) setCustom(merged.custom);
           if (merged.selectedId) setSelectedId(merged.selectedId);
@@ -433,6 +440,39 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
     return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
   }, [originalFileId, selected.originalType]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const urls: string[] = [];
+    const images = selected.epubImages?.filter(image => image.page === currentPage) || [];
+    setEpubImageUrls({});
+    setEpubImagesUnavailable(false);
+    if (images.length) void (async () => {
+      let original = await loadOriginal(selected.id).catch(() => undefined);
+      if (!original) {
+        const response = await fetch(`/api/original?id=${encodeURIComponent(selected.id)}`, { cache: "no-store" });
+        if (!response.ok) { if (!cancelled) setEpubImagesUnavailable(true); return; }
+        original = await response.blob();
+        void saveOriginal(selected.id, new File([original], `${selected.id}.epub`, { type: "application/epub+zip" })).catch(() => {});
+      }
+      const JSZip = (await import("jszip")).default;
+      const zip = await JSZip.loadAsync(original);
+      const loaded: Record<string, string> = {};
+      for (const image of images) {
+        if (loaded[image.path] || !/\.(?:png|jpe?g|webp|gif)$/i.test(image.path)) continue;
+        const entry = zip.file(image.path);
+        if (!entry || ((entry as typeof entry & { _data?: { uncompressedSize?: number } })._data?.uncompressedSize || 0) > 5_000_000) continue;
+        const bytes = await entry.async("uint8array");
+        if (bytes.byteLength > 5_000_000) continue;
+        const type = /\.png$/i.test(image.path) ? "image/png" : /\.webp$/i.test(image.path) ? "image/webp" : /\.gif$/i.test(image.path) ? "image/gif" : "image/jpeg";
+        const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type }));
+        urls.push(url);
+        loaded[image.path] = url;
+      }
+      if (!cancelled) { setEpubImageUrls(loaded); setEpubImagesUnavailable(images.some(image => !loaded[image.path])); }
+    })().catch(() => { if (!cancelled) setEpubImagesUnavailable(true); });
+    return () => { cancelled = true; for (const url of urls) URL.revokeObjectURL(url); };
+  }, [selected.id, selected.epubImages, currentPage]);
+
   async function uploadOriginal(id: string, original: File) {
     const form = new FormData(); form.set("id", id); form.set("file", original);
     const response = await fetch("/api/original", { method: "POST", body: form });
@@ -450,7 +490,8 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
     try {
       const result = await authClient.signOut();
       if (result.error) throw new Error(result.error.message || t("authFailed"));
-      localStorage.removeItem(storageKey);
+      await localSaveQueue.current;
+      await clearLocalShelf();
       localStorage.removeItem(dirtyKey);
       window.location.assign("/read");
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("authFailed")); shelf.current?.close(); }
@@ -465,7 +506,8 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
         const messages: Record<string, UiKey> = { books_limit: "mergeBooksLimit", cards_limit: "mergeCardsLimit", size_limit: "mergeSizeLimit", files_conflict: "mergeFilesConflict", empty_guest: "mergeNothing", no_guest: "mergeNothing", linked_guest: "mergeFailed" };
         throw new Error(t(messages[result.code || ""] || "mergeFailed"));
       }
-      localStorage.removeItem(storageKey);
+      await localSaveQueue.current;
+      await clearLocalShelf();
       localStorage.removeItem(dirtyKey);
       window.location.reload();
     } catch (cause) { setMergeError(cause instanceof Error ? cause.message : t("mergeFailed")); setMergeBusy(false); }
@@ -480,7 +522,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
       await saveQueue.current.catch(() => {});
       const response = await fetch(`/api/original?documentId=${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!response.ok) throw new Error(t("removeFailed"));
-      if (document.originalType) {
+      if (document.originalType || document.epubImages?.length) {
         const ids = document.kind === "paper" ? Array.from({ length: document.pageCount || document.pages?.length || 1 }, (_, page) => `${id}:page:${page}`) : [id];
         await Promise.all(ids.map(fileId => deleteOriginal(fileId).catch(() => {})));
       }
@@ -778,10 +820,18 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
       audioProgress.current = null;
     }
     audioToken.current++;
+    continuousAudio.current = false;
     audioStartGate.current?.(false);
     audioStartGate.current = null;
     playingAudio.current?.pause();
     playingAudio.current = null;
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.playbackState = "none";
+      navigator.mediaSession.metadata = null;
+      for (const action of ["play", "pause", "stop", "nexttrack", "previoustrack"] as MediaSessionAction[]) {
+        try { navigator.mediaSession.setActionHandler(action, null); } catch { /* The browser may not support every action. */ }
+      }
+    }
     if (playingAudioUrl.current) URL.revokeObjectURL(playingAudioUrl.current);
     playingAudioUrl.current = null;
     setSpeakingIndex(null);
@@ -796,25 +846,21 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
   function playPreparedAudio() {
     const start = audioStartGate.current;
     audioStartGate.current = null;
-    if (start) { setAudioReady(false); start(true); }
+    if (start) { continuousAudio.current = Boolean(audioProgress.current); setAudioReady(false); start(true); }
   }
 
   function pauseOrResumeAudio() {
     const player = playingAudio.current;
     if (!player || audioReady) return;
-    if (player.paused) { void player.play().then(() => { setAudioPaused(false); setAudioPlaying(true); }).catch(() => setError(t("audioUnavailable"))); }
-    else { player.pause(); setAudioPaused(true); setAudioPlaying(false); }
+    if (player.paused) { void player.play().then(() => { setAudioPaused(false); setAudioPlaying(true); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }).catch(() => setError(t("audioUnavailable"))); }
+    else { player.pause(); setAudioPaused(true); setAudioPlaying(false); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }
   }
 
   function jumpAudio(offset: number) {
-    const pages = selected.pages?.length ? selected.pages : [selected.text];
+    const continuePlaying = Boolean(playingAudio.current && !playingAudio.current.paused && !audioReady);
     const current = lastAudioParagraph.current || { page: audioProgress.current?.page ?? currentPage, paragraph: audioProgress.current?.paragraph ?? 0 };
-    let page = current.page;
-    let paragraph = current.paragraph + offset;
-    while (paragraph < 0 && page > 0) { page--; paragraph = (pages[page] || "").split(/\n\s*\n/).length - 1; }
-    while (page < pages.length - 1 && paragraph >= (pages[page] || "").split(/\n\s*\n/).length) { page++; paragraph = 0; }
-    paragraph = Math.max(0, Math.min(paragraph, (pages[page] || "").split(/\n\s*\n/).length - 1));
-    void listenDaily(dailyReadingTarget(selected, page, paragraph, dailyMinutes));
+    const { page, paragraph } = adjacentReadableParagraph(selected, current.page, current.paragraph, offset);
+    void listenDaily(dailyReadingTarget(selected, page, paragraph, dailyMinutes), continuePlaying);
   }
 
   async function waitForAudioStart(token: number) {
@@ -850,7 +896,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
     } catch { if (token === audioToken.current) { stopAudio(); setError("Could not play this reply right now."); } }
   }
 
-  async function listenDaily(targetOverride?: ReturnType<typeof dailyReadingTarget>) {
+  async function listenDaily(targetOverride?: ReturnType<typeof dailyReadingTarget>, continuePlaying = false) {
     if (readingAudio && !targetOverride) { stopAudio(); return; }
     const target = targetOverride || dailyTarget;
     const sourcePages = selected.pages?.length ? selected.pages : [selected.text];
@@ -858,33 +904,57 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
     for (let page = target.startPage; page <= target.endPage; page++) {
       const parts = (sourcePages[page] || "").split(/\n\s*\n/);
       for (let paragraph = page === target.startPage ? target.startParagraph : 0; paragraph <= (page === target.endPage ? target.endParagraph : parts.length - 1); paragraph++) {
+        if (/^\[\[panna-image-\d+\]\]$/.test((parts[paragraph] || "").trim())) continue;
         chunks.push(...audioChunks(parts[paragraph] || "").map(text => ({ text, page, paragraph })));
       }
     }
     if (!chunks.length) { setError(t("audioUnavailable")); return; }
     stopAudio();
+    continuousAudio.current = continuePlaying;
     const token = audioToken.current;
     const documentId = selected.id;
     audioProgress.current = { documentId, startPage: target.startPage, startParagraph: target.startParagraph, page: target.startPage, paragraph: target.startParagraph, listenedMs: 0 };
     setReadingAudio(true);
+    if ("mediaSession" in navigator && "MediaMetadata" in window) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: selected.title, artist: selected.author || "Panna", album: "Panna read-along" });
+      navigator.mediaSession.playbackState = "paused";
+      const actions: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
+        ["play", () => { if (audioStartGate.current) playPreparedAudio(); else if (playingAudio.current?.paused) void playingAudio.current.play().then(() => { setAudioPaused(false); setAudioPlaying(true); navigator.mediaSession.playbackState = "playing"; }).catch(() => setError(t("audioUnavailable"))); }],
+        ["pause", () => { if (playingAudio.current && !playingAudio.current.paused) { playingAudio.current.pause(); setAudioPaused(true); setAudioPlaying(false); navigator.mediaSession.playbackState = "paused"; } }],
+        ["stop", () => stopAudio()],
+        ["nexttrack", () => jumpAudio(1)],
+        ["previoustrack", () => jumpAudio(-1)],
+      ];
+      for (const [action, handler] of actions) {
+        try { navigator.mediaSession.setActionHandler(action, handler); } catch { /* The browser may not support every action. */ }
+      }
+    }
     setShowOriginal(false);
     setError("");
     let listenedMs = 0;
     try {
-      for (const chunk of chunks) {
-        const response = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: chunk.text }) });
-        if (!response.ok) throw new Error("Could not read this passage aloud.");
-        const url = URL.createObjectURL(await response.blob());
+      const loadChunk = async (index: number): Promise<{ url?: string; error?: unknown }> => {
+        try {
+          const response = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: chunks[index].text }) });
+          if (!response.ok) throw new Error("Could not read this passage aloud.");
+          return { url: URL.createObjectURL(await response.blob()) };
+        } catch (error) { return { error }; }
+      };
+      let prepared = loadChunk(0);
+      for (let index = 0; index < chunks.length; index++) {
+        const chunk = chunks[index];
+        const next = await prepared;
+        if (next.error || !next.url) throw next.error || new Error("Could not read this passage aloud.");
+        const url = next.url;
         if (token !== audioToken.current) { URL.revokeObjectURL(url); return; }
         playingAudioUrl.current = url;
         const player = new Audio(url);
         player.playbackRate = audioSpeed;
         playingAudio.current = player;
-        let playedAt = 0;
         const playback = new Promise<void>((resolve, reject) => {
-          player.onplay = () => { playedAt = Date.now(); setAudioPlaying(true); };
+          player.onplay = () => { setAudioPaused(false); setAudioPlaying(true); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; };
           player.onended = () => {
-            const duration = playedAt ? Date.now() - playedAt : 0;
+            const duration = player.currentTime * 1000 / Math.max(0.75, player.playbackRate);
             listenedMs += duration;
             if (audioProgress.current?.documentId === documentId) audioProgress.current = { ...audioProgress.current, page: chunk.page, paragraph: chunk.paragraph, listenedMs };
             resolve();
@@ -893,12 +963,23 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
           player.onerror = () => reject(new Error("Audio playback failed."));
         });
         void playback.catch(() => {});
-        if (!await waitForAudioStart(token)) return;
+        if (continuousAudio.current) {
+          try { await player.play(); }
+          catch { continuousAudio.current = false; if (!await waitForAudioStart(token)) return; }
+        } else if (!await waitForAudioStart(token)) return;
+        if (index + 1 < chunks.length) prepared = loadChunk(index + 1);
         lastAudioParagraph.current = { page: chunk.page, paragraph: chunk.paragraph };
         setReadAlongPosition({ page: chunk.page, paragraph: chunk.paragraph });
         setPageByDoc(previous => ({ ...previous, [documentId]: chunk.page }));
-        await playback;
-        if (token !== audioToken.current) return;
+        try { await playback; }
+        catch (error) {
+          if (index + 1 < chunks.length) void prepared.then(next => { if (next.url) URL.revokeObjectURL(next.url); });
+          throw error;
+        }
+        if (token !== audioToken.current) {
+          if (index + 1 < chunks.length) void prepared.then(next => { if (next.url) URL.revokeObjectURL(next.url); });
+          return;
+        }
         URL.revokeObjectURL(url);
         playingAudioUrl.current = null;
         playingAudio.current = null;
@@ -1121,7 +1202,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
         setImportStatus("Reading EPUB chapters…");
         const form = new FormData(); form.set("file", file);
         const response = await fetch("/api/epub", { method: "POST", body: form });
-        const result = await response.json() as { pages?: string[]; chapterTitles?: string[]; title?: string; author?: string; error?: string };
+        const result = await response.json() as { pages?: string[]; chapterTitles?: string[]; images?: { marker: string; path: string; alt: string }[]; title?: string; author?: string; error?: string };
         if (!response.ok || !result.pages?.length) throw new Error(result.error || "Could not read this EPUB.");
         const pages: string[] = [];
         const chapters = result.pages.map((chapter, index) => {
@@ -1129,7 +1210,16 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
           pages.push(...readingPagesFromText(chapter));
           return { title: result.chapterTitles?.[index] || `Chapter ${index + 1}`, startPage };
         });
-        addDocument({ id: crypto.randomUUID(), title: (title.trim() || result.title || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: result.author || "From your shelf", language: "Your text", source: "EPUB", text: pages.join("\n\n"), pages, chapters, pageCount: pages.length });
+        const imageLookup = new Map((result.images || []).map(image => [image.marker, image]));
+        const epubImages = pages.flatMap((page, pageIndex) => page.split(/\n\s*\n/).flatMap((paragraph, paragraphIndex) => {
+          const image = imageLookup.get(paragraph);
+          return image ? [{ page: pageIndex, paragraph: paragraphIndex, path: image.path, alt: image.alt }] : [];
+        }));
+        const id = crypto.randomUUID();
+        const book: ReadingDocument = { id, title: (title.trim() || result.title || file.name.replace(/\.[^.]+$/, "")).slice(0, 100), author: result.author || "From your shelf", language: "Your text", source: "EPUB", text: pages[0] || "", pages, chapters, epubImages, pageCount: pages.length };
+        if (JSON.stringify([...custom, book]).length > 7_000_000) throw new Error("Your shelf is full. Remove an imported book before adding this EPUB.");
+        if (epubImages.length) await storeOriginal(id, new File([file], file.name, { type: "application/epub+zip" }));
+        addDocument(book);
         return;
       }
       if (addTab === "upload" && (file.type === "text/plain" || file.name.toLowerCase().endsWith(".txt"))) {
@@ -1347,7 +1437,8 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
           {error && <p role="alert">{error}</p>}
         </section>}
         {selected.pages && <div className={s.pageControls}>
-          <div><strong>{selected.kind === "kindle" ? t("highlight") : t("page")} {currentPage + 1} {t("of")} {pageCount}</strong><span>{pageLocation || (selected.kind === "kindle" ? t("kindleHighlights") : `Sarvam Vision · ${selected.pages.filter(Boolean).length}`)}</span></div>
+          <div><strong>{selected.kind === "kindle" ? t("highlight") : t("page")} {currentPage + 1} {t("of")} {pageCount}</strong><span>{pageLocation || (selected.kind === "kindle" ? t("kindleHighlights") : selected.source === "EPUB" ? selected.chapters?.filter(chapter => chapter.startPage <= currentPage).at(-1)?.title || "EPUB" : `Sarvam Vision · ${selected.pages.filter(Boolean).length}`)}</span></div>
+          {selected.chapters && selected.chapters.length > 1 && <label className={s.chapterPicker}>{t("chapters")}<select value={selected.chapters.filter(chapter => chapter.startPage <= currentPage).at(-1)?.startPage ?? 0} onChange={event => changePage(Number(event.target.value))}>{selected.chapters.map(chapter => <option key={chapter.startPage} value={chapter.startPage}>{chapter.title}</option>)}</select></label>}
           <div><button disabled={currentPage === 0} onClick={() => changePage(currentPage - 1)}>← {t("previous")}</button><button disabled={currentPage >= pageCount - 1} onClick={() => changePage(currentPage + 1)}>{t("next")} →</button></div>
           {selected.originalType && <div className={s.viewSwitch}><button aria-pressed={!showOriginal} onClick={() => { setShowOriginal(false); setReadTranslated(false); }}>{t("readableText")}</button><button aria-pressed={showOriginal} disabled={originalStatus === "missing"} onClick={() => setShowOriginal(true)}>{t(selected.originalType === "pdf" ? "originalPdf" : "originalImage")}</button></div>}
           <div className={s.pageActions}><button onClick={() => readTranslated ? setReadTranslated(false) : translateCurrentPage()} disabled={translatingPage}>{translatingPage ? t("translatingPage") : readTranslated ? t("showSourceText") : t("readInLanguage")}</button><button onClick={() => send(prompts.discussion)} disabled={busy}>{t("discussPage")}</button><button onClick={makeCard} disabled={cardBusy}>{t("cardForPage")}</button><button onClick={() => { setShowStop(true); setError(""); }}>{t("savePage")}</button>{selected.kind === "paper" && <button onClick={() => openAdd("paper", selected.id)}>{t("addPaperPage")}</button>}</div>
@@ -1375,7 +1466,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
             <h1 className={hindi ? "font-deva" : selected.language === "English" ? accent.className : "font-editorial"}>{selected.title}</h1>
             <div id="reading-copy" data-language={selected.language} data-theme={comfort.theme} className={`reader-copy ${s.copy} ${pageTranslation ? s.bilingualReading : ""}`} onMouseUp={captureSelection} onTouchEnd={captureSelection} style={{fontSize: `calc(${hindi ? "1.18rem" : "1.35rem"} + ${comfort.fontSize * 2}px)`, lineHeight: comfort.lineSpacing, maxWidth: comfort.width === "narrow" ? 620 : 860, fontFamily: comfort.font === "sans" ? "system-ui, sans-serif" : undefined}}>
               {!pageText.trim() && selected.kind === "paper" && <p>{t("paperReady")}</p>}
-              {pageText.split(/\n\s*\n/).map((paragraph, index) => pageTranslation ? <div className={s.bilingualPair} key={index}><div><small>{t("bilingualSource")}</small><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={readAlongPosition?.page === currentPage && readAlongPosition.paragraph === index ? s.readAlongActive : dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p><button type="button" className={s.paragraphHelp} disabled={helpBusy} onClick={() => void explainInline(paragraph)}>{helpBusy ? t("explaining") : t("explainParagraph")}</button><button type="button" className={s.paragraphAudio} onClick={() => void listenDaily(dailyReadingTarget(selected, currentPage, index, dailyMinutes))}>{t("listenFromHere")}</button>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small>{t("dailyTargetMarker")}</small>}</div><div><small>{t("bilingualTranslation")} · {productLanguages.find(([code]) => code === uiLanguage)?.[1]}</small><p lang={uiLanguage}>{pageTranslation.paragraphs[index] || ""}</p></div></div> : <div key={index}><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={readAlongPosition?.page === currentPage && readAlongPosition.paragraph === index ? s.readAlongActive : dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p><button type="button" className={s.paragraphHelp} disabled={helpBusy} onClick={() => void explainInline(paragraph)}>{helpBusy ? t("explaining") : t("explainParagraph")}</button><button type="button" className={s.paragraphAudio} onClick={() => void listenDaily(dailyReadingTarget(selected, currentPage, index, dailyMinutes))}>{t("listenFromHere")}</button>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small className={s.dailyTargetLabel}>{t("dailyTargetMarker")}</small>}</div>)}
+              {pageText.split(/\n\s*\n/).map((paragraph, index) => epubImagesByParagraph.has(index) ? <figure id={`reading-paragraph-${index}`} data-reading-paragraph className={s.epubFigure} key={index}>{epubImageUrls[epubImagesByParagraph.get(index)!.path] ? <img src={epubImageUrls[epubImagesByParagraph.get(index)!.path]} alt="" /> : <div className={s.epubImageLoading}>{epubImagesUnavailable ? t("illustrationUnavailable") : t("illustrationLoading")}</div>}<figcaption>{epubImagesByParagraph.get(index)!.alt}</figcaption></figure> : pageTranslation ? <div className={s.bilingualPair} key={index}><div><small>{t("bilingualSource")}</small><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={readAlongPosition?.page === currentPage && readAlongPosition.paragraph === index ? s.readAlongActive : dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p><button type="button" className={s.paragraphHelp} disabled={helpBusy} onClick={() => void explainInline(paragraph)}>{helpBusy ? t("explaining") : t("explainParagraph")}</button><button type="button" className={s.paragraphAudio} onClick={() => void listenDaily(dailyReadingTarget(selected, currentPage, index, dailyMinutes))}>{t("listenFromHere")}</button>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small>{t("dailyTargetMarker")}</small>}</div><div><small>{t("bilingualTranslation")} · {productLanguages.find(([code]) => code === uiLanguage)?.[1]}</small><p lang={uiLanguage}>{pageTranslation.paragraphs[index] || ""}</p></div></div> : <div key={index}><p id={`reading-paragraph-${index}`} data-reading-paragraph lang={languages.find(item => item[1] === selected.language)?.[0]} className={readAlongPosition?.page === currentPage && readAlongPosition.paragraph === index ? s.readAlongActive : dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph ? s.dailyTargetParagraph : bookmark?.paragraph === index ? s.markedParagraph : undefined}>{paragraph}</p><button type="button" className={s.paragraphHelp} disabled={helpBusy} onClick={() => void explainInline(paragraph)}>{helpBusy ? t("explaining") : t("explainParagraph")}</button><button type="button" className={s.paragraphAudio} onClick={() => void listenDaily(dailyReadingTarget(selected, currentPage, index, dailyMinutes))}>{t("listenFromHere")}</button>{dailyMode && currentPage === dailyTarget.endPage && index === dailyTarget.endParagraph && <small className={s.dailyTargetLabel}>{t("dailyTargetMarker")}</small>}</div>)}
             </div>
             {help && <div className={s.inlineHelp} role="status"><small>{t("helpWithPassage")}</small><strong>{help.source.slice(0, 140)}</strong><p>{help.reply || t("explaining")}</p><button type="button" onClick={() => setHelp(null)}>{t("close")}</button></div>}
           </div>

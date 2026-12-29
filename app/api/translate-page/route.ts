@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   try {
     const client = sarvamClient();
     const sections = text.split(/\n\s*\n/);
-    const pieces = sections.flatMap((section, paragraph) => chunks(section).map(input => ({ paragraph, input })));
+    const pieces = sections.flatMap((section, paragraph) => /^\[\[panna-image-\d+\]\]$/.test(section.trim()) ? [] : chunks(section).map(input => ({ paragraph, input })));
     const translated = sections.map(() => [] as string[]);
     for (let index = 0; index < pieces.length; index += 3) {
       const batch = await Promise.all(pieces.slice(index, index + 3).map(({ input }) => client.text.translate({ input, source_language_code: "auto", target_language_code: language as "hi-IN", model: "mayura:v1", mode: "modern-colloquial", ...(language === "en-IN" ? {} : { output_script: (script as Script) === "roman" ? "roman" as const : "fully-native" as const }) })));

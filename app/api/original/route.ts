@@ -8,7 +8,7 @@ import { resolveReader, withReaderCookie } from "../../../lib/reader-owner";
 
 export const runtime = "nodejs";
 
-const types = new Map([["application/pdf", "pdf"], ["image/jpeg", "jpg"], ["image/png", "png"]]);
+const types = new Map([["application/pdf", "pdf"], ["image/jpeg", "jpg"], ["image/png", "png"], ["application/epub+zip", "epub"]]);
 const validId = (value: string) => /^[0-9a-f-]{36}(?::page:\d{1,3})?$/.test(value);
 const validDocumentId = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
   const id = form?.get("id");
-  if (!(file instanceof File) || typeof id !== "string" || !validId(id) || !types.has(file.type) || file.size < 1 || file.size > 20 * 1024 * 1024) return NextResponse.json({ error: "Choose a PDF, PNG, or JPG under 20 MB." }, { status: 400 });
+  if (!(file instanceof File) || typeof id !== "string" || !validId(id) || !types.has(file.type) || file.size < 1 || file.size > 20 * 1024 * 1024) return NextResponse.json({ error: "Choose a PDF, EPUB, PNG, or JPG under 20 MB." }, { status: 400 });
   try {
     const response = NextResponse.json({});
     const { readerId } = await resolveReader(request, response, false);

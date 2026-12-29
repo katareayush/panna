@@ -79,6 +79,8 @@
 .pageControls > div:first-child { display: grid; gap: 3px; }
 .pageControls strong { font-weight: 550; }
 .pageControls span { font-size: 11px; color: var(--muted); }
+.chapterPicker { display: grid; gap: 3px; min-width: 180px; max-width: 340px; color: var(--muted); font: 600 11px/1.3 system-ui, sans-serif; }
+.chapterPicker select { min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 500 13px/1.3 system-ui, sans-serif; }
 .pageControls > div:not(:first-child) { display: flex; gap: 5px; }
 .pageControls button { padding: 8px 10px; border-radius: 8px; color: var(--clay); }
 .pageControls .viewSwitch { background: var(--tint); border-radius: 9px; padding: 3px; }
@@ -300,6 +302,10 @@
 .inlineHelp p { margin: 0; line-height: 1.5; }
 .inlineHelp button { justify-self: start; color: var(--clay); text-decoration: underline; }
 .readAlongActive { border-left: 3px solid var(--clay); padding-left: 12px; background: #f5e5d1; color: #33261d; }
+.epubFigure { margin: 1.5em 0; scroll-margin-top: 105px; }
+.epubFigure img { display: block; max-width: 100%; max-height: 70vh; width: auto; height: auto; margin: 0 auto; object-fit: contain; border-radius: 6px; }
+.epubFigure figcaption, .epubImageLoading { margin-top: 8px; color: #766151; font: 500 12px/1.5 system-ui, sans-serif; text-align: center; }
+.epubImageLoading { padding: 28px; border: 1px solid var(--line); border-radius: 8px; }
 .copy[data-theme="dark"] .readAlongActive { background: #40342a; color: #fff; }
 .paperTracker { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 20px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
 .paperTracker strong { width: 100%; }

@@ -97,6 +97,7 @@ export function dailyReadingTarget(document: ReadingDocument, page: number, para
   for (let pageIndex = startPage; pageIndex < pages.length; pageIndex++) {
     const paragraphs = (pages[pageIndex] || "").split(/\n\s*\n/);
     for (let index = pageIndex === startPage ? startParagraph : 0; index < paragraphs.length; index++) {
+      if (/^\[\[panna-image-\d+\]\]$/.test(paragraphs[index].trim())) continue;
       const count = paragraphs[index].trim().split(/\s+/).filter(Boolean).length;
       if (!count) continue;
       words += count;
@@ -116,9 +117,19 @@ export function dailyReadingText(document: ReadingDocument, target: ReturnType<t
     const paragraphs = (pages[page] || "").split(/\n\s*\n/);
     const first = page === target.startPage ? target.startParagraph : 0;
     const last = page === target.endPage ? target.endParagraph : paragraphs.length - 1;
-    parts.push(...paragraphs.slice(first, last + 1).filter(Boolean));
+    parts.push(...paragraphs.slice(first, last + 1).filter(paragraph => paragraph && !/^\[\[panna-image-\d+\]\]$/.test(paragraph.trim())));
   }
   return parts.join("\n\n");
+}
+
+export function adjacentReadableParagraph(document: ReadingDocument, page: number, paragraph: number, offset: number): { page: number; paragraph: number } {
+  const pages = document.pages?.length ? document.pages : [document.text];
+  const positions = pages.flatMap((text, pageIndex) => text.split(/\n\s*\n/).flatMap((part, paragraphIndex) => part.trim() && !/^\[\[panna-image-\d+\]\]$/.test(part.trim()) ? [{ page: pageIndex, paragraph: paragraphIndex }] : []));
+  if (!positions.length) return { page, paragraph };
+  const exact = positions.findIndex(position => position.page === page && position.paragraph === paragraph);
+  const following = positions.findIndex(position => position.page > page || position.page === page && position.paragraph > paragraph);
+  const nearest = exact >= 0 ? exact : following >= 0 ? following : positions.length - 1;
+  return positions[Math.max(0, Math.min(positions.length - 1, nearest + offset))];
 }
 
 export function audioChunks(text: string, limit = 2400): string[] {

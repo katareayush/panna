@@ -1,4 +1,4 @@
-export const uiCopyVersion = 43;
+export const uiCopyVersion = 45;
 
 export const uiCopy = {
   continueHeading: "Continue reading",
@@ -12,6 +12,8 @@ export const uiCopy = {
   readAlong: "Read along with audio",
   audioPreparing: "Preparing audio…",
   audioReady: "Ready when you are",
+  illustrationLoading: "Loading illustration…",
+  illustrationUnavailable: "Illustration unavailable",
   playAudio: "Play audio",
   audioStoppedSaved: "Audio stopped. Your place was saved.",
   readingProfile: "Reading profile",
@@ -382,7 +384,7 @@ export const uiCopy = {
   upload: "Upload",
   title: "Title",
   yourPassage: "Your passage",
-  uploadTip: "Add a TXT file up to 120,000 characters, a DRM-free EPUB up to 120,000 readable characters, or a PDF, PNG, or JPG through Sarvam Vision. Files must be under 20 MB; PDFs can have up to 20 pages.",
+  uploadTip: "Add a TXT file up to 120,000 characters, a DRM-free EPUB up to 2 million readable characters, or a PDF, PNG, or JPG through Sarvam Vision. Files must be under 20 MB; PDFs can have up to 20 pages.",
   adding: "Reading…",
   close: "Close",
   homeHow: "How it works",

@@ -12,6 +12,7 @@ export type ReadingDocument = {
   locations?: string[];
   paperTotalPages?: number;
   chapters?: { title: string; startPage: number }[];
+  epubImages?: { page: number; paragraph: number; path: string; alt: string }[];
 };
 
 export type LanguageMoment = {

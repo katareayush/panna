@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { audioChunks, dailyReadingTarget, dailyReadingText, daysSinceReading, qualifiesReadingDay, readingPagesFromText, readingStreak, segmentReadingText, verifiedReadingDays, weeklyReadingReport } from "../lib/daily-reading.ts";
+import { adjacentReadableParagraph, audioChunks, dailyReadingTarget, dailyReadingText, daysSinceReading, qualifiesReadingDay, readingPagesFromText, readingStreak, segmentReadingText, verifiedReadingDays, weeklyReadingReport } from "../lib/daily-reading.ts";
 
 test("a reading day requires a real session", () => {
   const base = { documentId: "book", startedAt: 100_000, endedAt: 100_000, startPage: 0, startParagraph: 0, endPage: 0, endParagraph: 0 };
@@ -39,6 +39,14 @@ test("audio chunks preserve the complete reading text within the speech limit", 
   const chunks = audioChunks(passage, 60);
   assert.ok(chunks.every(chunk => chunk.length <= 60));
   assert.equal(chunks.join(" "), passage);
+});
+
+test("read-along skips EPUB illustrations between paragraphs", () => {
+  const document = { id: "book", title: "Book", author: "", language: "English", source: "EPUB", text: "", pages: ["First paragraph.\n\n[[panna-image-0]]\n\nSecond paragraph.", "Third paragraph."] };
+  assert.deepEqual(adjacentReadableParagraph(document, 0, 0, 1), { page: 0, paragraph: 2 });
+  assert.deepEqual(adjacentReadableParagraph(document, 0, 2, -1), { page: 0, paragraph: 0 });
+  assert.deepEqual(adjacentReadableParagraph(document, 0, 2, 1), { page: 1, paragraph: 0 });
+  assert.equal(dailyReadingText(document, dailyReadingTarget(document, 0, 0, 1)), "First paragraph.\n\nSecond paragraph.\n\nThird paragraph.");
 });
 
 test("streak continues through yesterday without punishing a missed today", () => {
