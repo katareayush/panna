@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient, replyText } from "../../../lib/sarvam";
 import { productLanguages } from "../../../lib/ui-copy";
@@ -9,6 +10,8 @@ const obstacles = new Set(["forget", "time", "overwhelmed", "interest"]);
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "ai");
+  if (limited) return limited;
   const body = await request.json().catch(() => ({})) as Record<string, unknown>;
   const language = productLanguages.find(([code]) => code === body.language);
   if (!language || !obstacles.has(String(body.obstacle)) || ![5, 10, 15, 20].includes(Number(body.goalMinutes)) || !Number.isInteger(body.daysThisWeek) || Number(body.daysThisWeek) < 0 || Number(body.daysThisWeek) > 7 || !Number.isInteger(body.previousDays) || Number(body.previousDays) < 0 || Number(body.previousDays) > 7 || typeof body.bookTitle !== "string" || body.bookTitle.length > 150) {

@@ -47,6 +47,22 @@ The workflow uses the `PANNA_DEPLOY_KEY` GitHub Actions secret. Its public key i
 
 Reader state and original files remain in Neon during instance replacement.
 
+## Request limits
+
+The app uses atomic, shared counters in Neon for costly and stateful API requests. Nginx supplies the client address; the database stores only its HMAC hash. Limits reset each minute and UTC day. A request above a limit receives HTTP 429 and a `Retry-After` header. The limits apply across app restarts and are set in `lib/api-rate-limit.ts`:
+
+| Request group | Per minute | Per UTC day |
+| --- | ---: | ---: |
+| AI text and translation | 12 requests | 120 requests |
+| Speech playback | 24 requests | 240 requests |
+| Scanned imports, voice input, and EPUB parsing | 4 requests | 40 requests |
+| Embeddings | 192 texts | 2,400 texts |
+| Original files | 12 requests | 200 requests |
+| Shelf and feedback | 120 requests | 2,000 requests |
+| Import status checks | 60 requests | 1,000 requests |
+
+There is also a 300-request-per-minute and 5,000-request-per-day ceiling across these groups for one client address. If a shared network has many readers, adjust the quotas before a larger launch. Rate limiting depends on Neon, so a database outage makes these routes return 503; the health check also reports 503 in that case.
+
 ## Reading habit metric
 
 Run `npm run metrics:reading` from a checkout with a valid Neon database URL. The command outputs aggregate **Weekly Active Reading Days per User**: qualifying reading days in the trailing seven days divided by readers with at least one qualifying reading day in the trailing 28 days. It also outputs the weekly reader count and days per weekly reader. Dates use UTC. The command reads only day and session fields and does not print reader identifiers or reading content. On the production instance, use the builder image with the production environment file: `sudo docker run --rm --env-file /etc/panna/panna.env panna-migrate:<deployed-sha> node scripts/reading-metrics.mjs`.

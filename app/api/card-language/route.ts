@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient } from "../../../lib/sarvam";
 import { productLanguages } from "../../../lib/ui-copy";
@@ -9,6 +10,8 @@ type CardInput = { id: string; question: string; answer: string };
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "ai");
+  if (limited) return limited;
   const { language, cards } = await request.json().catch(() => ({})) as { language?: unknown; cards?: unknown };
   const target = productLanguages.find(item => item[0] === language);
   if (!target || !Array.isArray(cards) || cards.length < 1 || cards.length > 10 || !cards.every((card: unknown) => {

@@ -56,3 +56,20 @@ jobs:
           curl --fail --silent --show-error --retry 5 --retry-delay 2 https://panna.katareayush.com/api/health
           curl --fail --silent --show-error --output /dev/null https://panna.katareayush.com/read
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@3.6.175.125 'sudo -n docker exec panna node /app/scripts/check-reminders.mjs'
+
+      - name: Verify instance services
+        run: ssh -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@3.6.175.125 'bash -s' < deploy/check-instance.sh
+
+      - name: Verify shared API limits
+        run: |
+          curl --fail --silent --show-error --output /dev/null https://panna.katareayush.com/api/library
+          for attempt in {1..13}; do
+            code=$(curl --silent --show-error --dump-header /tmp/panna-rate-headers --output /dev/null --write-out '%{http_code}' \
+              -X POST -H 'Origin: https://panna.katareayush.com' -H 'Content-Type: application/json' \
+              --data '{}' https://panna.katareayush.com/api/cards)
+            if [[ "$attempt" -lt 13 ]]; then
+              [[ "$code" == 400 ]] || { echo "Unexpected API status $code before limit" >&2; exit 1; }
+            else
+              [[ "$code" == 429 ]] && grep -qi '^Retry-After:' /tmp/panna-rate-headers || { echo 'API limit did not return 429 and Retry-After' >&2; exit 1; }
+            fi
+          done

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 import { sarvamClient } from "../../../lib/sarvam";
 import { sameOrigin } from "../../../lib/request-origin";
 
@@ -8,6 +9,8 @@ const allowed = new Set(["audio/webm", "audio/mp4", "audio/ogg", "audio/wav", "a
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "media");
+  if (limited) return limited;
   const form = await request.formData().catch(() => null);
   const file = form?.get("audio");
   const title = form?.get("title");

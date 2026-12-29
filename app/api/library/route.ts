@@ -4,10 +4,13 @@ import { sameOrigin } from "../../../lib/reader-session";
 import { resolveReader, withReaderCookie } from "../../../lib/reader-owner";
 import { hasReading, type ShelfState } from "../../../lib/merge-shelves";
 import { readerIdFromRequest } from "../../../lib/reader-session";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
+  const limited = await enforceRateLimit(request, "shelf");
+  if (limited) return limited;
   try {
     const response = NextResponse.json({});
     const { readerId, account, allowLocalMigration } = await resolveReader(request, response);
@@ -28,6 +31,8 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "shelf");
+  if (limited) return limited;
   try {
     const response = NextResponse.json({});
     const { readerId } = await resolveReader(request, response, false);

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient } from "../../../lib/sarvam";
 import { productLanguages } from "../../../lib/ui-copy";
@@ -21,6 +22,8 @@ function chunks(text: string): string[] {
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "ai");
+  if (limited) return limited;
   const { text, language, script } = await request.json().catch(() => ({})) as { text?: unknown; language?: unknown; script?: unknown };
   if (typeof text !== "string" || text.trim().length < 10 || text.length > 16000 || !productLanguages.some(item => item[0] === language) || (script !== undefined && script !== "native" && script !== "roman") || (language === "en-IN" && script === "roman")) return NextResponse.json({ error: "Choose a page, language, and supported script." }, { status: 400 });
   try {

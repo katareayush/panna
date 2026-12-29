@@ -7,6 +7,7 @@ import { sameOrigin } from "../../../lib/reader-session";
 import { resolveReader, withReaderCookie } from "../../../lib/reader-owner";
 import { removeDocumentFromShelf } from "../../../lib/remove-document";
 import type { ShelfState } from "../../../lib/merge-shelves";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 
 export const runtime = "nodejs";
 
@@ -16,6 +17,8 @@ const validDocumentId = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "files");
+  if (limited) return limited;
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
   const id = form?.get("id");
@@ -38,6 +41,8 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
+  const limited = await enforceRateLimit(request, "files");
+  if (limited) return limited;
   const id = new URL(request.url).searchParams.get("id") || "";
   if (!validId(id)) return NextResponse.json({ error: "Invalid file ID." }, { status: 400 });
   try {
@@ -55,6 +60,8 @@ export async function GET(request: Request) {
 
 export async function DELETE(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "files");
+  if (limited) return limited;
   const documentId = new URL(request.url).searchParams.get("documentId") || "";
   if (!validDocumentId(documentId)) return NextResponse.json({ error: "Invalid document ID." }, { status: 400 });
   try {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient, replyText } from "../../../lib/sarvam";
 import { productLanguages } from "../../../lib/ui-copy";
@@ -7,6 +8,8 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "ai");
+  if (limited) return limited;
   const body = await request.json().catch(() => ({})) as Record<string, unknown>;
   const language = productLanguages.find(([code]) => code === body.language);
   const excerpt = body.excerpt;

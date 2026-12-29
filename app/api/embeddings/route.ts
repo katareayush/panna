@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sameOrigin } from "../../../lib/request-origin";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,8 @@ export async function POST(request: Request) {
   if ((body.kind !== "query" && body.kind !== "passage") || !Array.isArray(body.texts) || body.texts.length < 1 || body.texts.length > 24 || !body.texts.every(text => typeof text === "string" && text.trim().length > 0 && text.length <= 1600) || body.texts.reduce((sum: number, text: string) => sum + text.length, 0) > 38400) {
     return NextResponse.json({ error: "Choose a short passage or question." }, { status: 400 });
   }
+  const limited = await enforceRateLimit(request, "embeddings", body.texts.length);
+  if (limited) return limited;
   try {
     const input = body.texts.map((text: string) => body.kind === "query" ? `task: search result | query: ${text}` : `title: none | text: ${text}`);
     const response = await fetch("https://api.sarvam.ai/v2/embeddings", { method: "POST", headers: { "Content-Type": "application/json", "api-subscription-key": process.env.SARVAM_API_KEY || "" }, body: JSON.stringify({ model: "embeddinggemma-2", input }) });

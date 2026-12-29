@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient } from "../../../lib/sarvam";
 
@@ -8,6 +9,8 @@ const supported = new Set(["en-IN", "hi-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN",
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "speech");
+  if (limited) return limited;
   const { text } = await request.json().catch(() => ({})) as { text?: unknown };
   if (typeof text !== "string" || !text.trim() || text.length > 2500) return NextResponse.json({ error: "Choose a short reply to hear." }, { status: 400 });
   try {

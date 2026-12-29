@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 import { database } from "../../../lib/neon-db";
 import { parsePilotFeedback } from "../../../lib/pilot-feedback";
 import { resolveReader, withReaderCookie } from "../../../lib/reader-owner";
@@ -9,6 +10,8 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "shelf");
+  if (limited) return limited;
   try {
     const raw = await request.text();
     if (raw.length > 2500) return NextResponse.json({ error: "Feedback is too long." }, { status: 413 });

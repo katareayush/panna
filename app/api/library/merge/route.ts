@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceRateLimit } from "../../../../lib/api-rate-limit";
 import { Client } from "pg";
 import { auth } from "../../../../lib/auth/server";
 import { clearReaderSession, readerIdFromRequest, sameOrigin } from "../../../../lib/reader-session";
@@ -11,6 +12,8 @@ class MergeConflict extends Error {
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "shelf");
+  if (limited) return limited;
   const guestId = readerIdFromRequest(request);
   const { data: session } = await auth.getSession();
   if (!session?.user || !guestId) return NextResponse.json({ error: "Sign in with the guest shelf on this device to merge it." }, { status: 401 });

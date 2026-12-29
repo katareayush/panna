@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient } from "../../../lib/sarvam";
 import { signJob, readJob } from "../../../lib/import-token";
@@ -10,6 +11,8 @@ const languageCodes = new Set(["indic", "en-IN", "hi-IN", "ta-IN", "te-IN", "bn-
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "media");
+  if (limited) return limited;
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
   const language = form?.get("language") || "indic";
@@ -28,6 +31,8 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
+  const limited = await enforceRateLimit(request, "poll");
+  if (limited) return limited;
   const token = new URL(request.url).searchParams.get("token");
   const jobId = readJob(token);
   if (!jobId) return NextResponse.json({ error: "This import link has expired." }, { status: 403 });

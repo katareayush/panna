@@ -49,6 +49,8 @@ Requires Node.js 24 or later.
 
 Run `npm run sarvam:check` for one Sarvam API call, `npm run typecheck` for strict TypeScript checks, `npm test` for local checks, and `npm run build` for the production build.
 
+Costly and stateful API requests use shared Neon rate limits. Repeated calls return HTTP 429 with a `Retry-After` header; the limits cover AI, voice, imports, embeddings, shelf sync, and original-file access. Client IPs are hashed before storage. The production deploy checks the app, database, Docker container, Nginx, certificate renewal timer, and available disk space.
+
 Email reminders additionally require `RESEND_API_KEY`, `PANNA_REMINDER_FROM`, and an hourly call to the protected delivery route. See [deployment instructions](docs/deployment.md#reading-reminders). Without them, the reminder preference is saved but no email is sent.
 
 Uploaded files are sent to Sarvam Vision for parsing. A signed, HTTP-only browser cookie identifies a guest shelf. Existing browser-saved reading state migrates to Neon when that browser first loads its shelf. Creating an account links that guest shelf to the Neon Auth user, including access to its private original files. Signing in elsewhere restores the same shelf. Guest shelves without an account still cannot be recovered after their browser cookie is cleared.

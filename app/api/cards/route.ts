@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceRateLimit } from "../../../lib/api-rate-limit";
 import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient, validPassage, replyText } from "../../../lib/sarvam";
 
@@ -6,6 +7,8 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  const limited = await enforceRateLimit(request, "ai");
+  if (limited) return limited;
   const { passage, language = "same as passage", existingQuestions = [], readerThought = "" } = await request.json().catch(() => ({})) as { passage?: unknown; language?: unknown; existingQuestions?: unknown; readerThought?: unknown };
   if (!validPassage(passage) || !Array.isArray(existingQuestions) || existingQuestions.length > 20 || typeof language !== "string" || language.length > 30 || typeof readerThought !== "string" || readerThought.length > 500) return NextResponse.json({ error: "Choose a passage first." }, { status: 400 });
   try {
