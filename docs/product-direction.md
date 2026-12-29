@@ -26,7 +26,7 @@ The next reading layer adds a prominent Continue Reading card, a reader-defined 
 - Save a place and thought; create review cards and a return brief from supplied text.
 - Choose a small next-session goal. Practice recall before revealing the saved thought or requesting a return brief. Type or dictate thoughts and recall answers in the language you speak. Keep each response with the shelf across reloads and account merges, and show earlier returns for the same book.
 - Keep the saved passage with each new thought and recall response, and open its page or highlight from the return history.
-- Search reached passages with Sarvam EmbeddingGemma 2 before Idea Trail asks Sarvam 105B for a source-cited answer. Long texts are sampled across reached pages and labeled as such.
+- Index every reached passage in small batches with Sarvam EmbeddingGemma 2, and cache its vector in the browser. Idea Trail ranks the complete reached set before asking Sarvam 105B for a source-cited answer. Related notes in the Reading Thread use the same semantic search.
 - Read original and translated paragraphs together, with native or Roman script for Mayura's Indian-language output. PDF and image imports already use Sarvam Document AI Parse to preserve page reading order.
 - Compare each new recall with the earlier saved thought and source passage, then save the reader's own reflection. Keep that reflection with the recall across reloads and shelf merges.
 - Make the reading thread the entry point: one tap resumes at the saved place in a focused reading view, and a short session can end with a thought or question for the next visit. Show the reader's own question when they return; keep time goals optional. Save completed sessions with the shelf and preserve them during account merges.
@@ -40,7 +40,7 @@ The next reading layer adds a prominent Continue Reading card, a reader-defined 
 1. **Reading intention:** record whether readers return and continue after setting a small goal. Do not treat opening the app as reading time.
 2. **Longitudinal reading:** make earlier reflections easy to revisit beside later returns so readers can see how an idea developed across sessions.
 3. **Language bridge:** let readers flag a translation choice that changes their understanding, including code switching, and keep that note beside the source line.
-4. **Search scale:** index imported books incrementally so Idea Trail can cover every reached passage without sampling or re-embedding on each search.
+4. **Search scale:** measure indexing time and storage on full-size books and tune batch size or retention if readers hit delays.
 5. **Gentle re-entry:** offer reader-controlled reminders only after the core return flow works; keep email delivery separate from the reading model.
 
 ## What to validate

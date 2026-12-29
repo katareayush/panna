@@ -23,7 +23,7 @@ async function relevantPages(query: string, pages: SourcePage[]): Promise<Source
 }
 
 export async function POST(request: Request) {
-  const body = await request.json().catch(() => ({})) as { query?: unknown; pages?: unknown; language?: unknown };
+  const body = await request.json().catch(() => ({})) as { query?: unknown; pages?: unknown; language?: unknown; ranked?: unknown };
   const preferred = productLanguages.find(item => item[0] === body.language);
   const pages = body.pages as SourcePage[];
   if (!preferred || typeof body.query !== "string" || !body.query.trim() || body.query.length > 200 || !Array.isArray(pages) || pages.length < 1 || pages.length > 120 || !pages.every(item => Number.isInteger(item?.page) && item.page > 0 && typeof item.text === "string" && item.text.length <= 1600) || pages.reduce((sum, item) => sum + item.text.length, 0) > 192000) {
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   }
   try {
     const client = sarvamClient();
-    const relevant = await relevantPages(body.query.trim(), pages);
+    const relevant = body.ranked === true ? pages : await relevantPages(body.query.trim(), pages);
     for (let attempt = 0; attempt < 3; attempt++) {
       const response = await client.chat.completionsV2({
         model: attempt === 0 ? "sarvam-105b" : "sarvam-105b-conversations",

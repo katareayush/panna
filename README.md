@@ -29,7 +29,7 @@ Live app: [panna.katareayush.com](https://panna.katareayush.com).
 - Import Kindle highlights and notes from a user-provided `My Clippings.txt` file. Panna groups them by book and keeps their Kindle locations. It does not access purchased Kindle books or sync the live Kindle reading position.
 - Photograph a paper-book page with a phone camera and read it through Sarvam Vision. Add further pages to the same book.
 - Generate a short, spoiler-safe return brief from the saved page and thought using Sarvam 105B; Mayura renders it in the chosen language.
-- Trace an idea through already-seen pages or highlights, with links back to the relevant places.
+- Trace an idea through every reached passage or highlight, with links back to the relevant places. Passage vectors are cached locally after the first search. Find related notes by meaning in the Reading Thread.
 - Reading progress, bookmarks, imported text, conversations, and cards are saved in Neon Postgres. Original PDFs and images are stored in private Neon Object Storage. The browser keeps local copies when possible.
 - Readers can begin without an account, then create one to keep their shelf and open it on another device. Neon Auth handles email sign-in and recovery codes.
 - When a returning account has a separate guest shelf, the reader can merge its books, bookmarks, progress, cards, conversations, and original files into the account shelf.

@@ -12,7 +12,8 @@ import { samples } from "../../lib/samples";
 import { deleteOriginal, loadOriginal, saveOriginal } from "../../lib/local-files";
 import { clearLocalShelf, loadLocalShelf, saveLocalShelf } from "../../lib/local-shelf";
 import { parseKindleClippings } from "../../lib/kindle";
-import { trailExcerpts } from "../../lib/trail-excerpts";
+import { allReachedExcerpts, bestExcerpts } from "../../lib/semantic-search";
+import { semanticEmbeddings } from "../../lib/semantic-embeddings";
 import { adjacentReadableParagraph, audioChunks, dailyReadingTarget, daysSinceReading, localReadingDay, qualifiesReadingDay, readingMinutes, readingPagesFromText, readingStreak, segmentReadingText, verifiedReadingDays, weeklyReadingReport } from "../../lib/daily-reading";
 import { suggestedReminderHour } from "../../lib/reminders";
 import { productLanguages, uiCopy, uiCopyVersion, type UiKey } from "../../lib/ui-copy";
@@ -166,7 +167,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
   const [trailQuery, setTrailQuery] = useState("");
   const [trailResult, setTrailResult] = useState<{ answer: string; references: number[] } | null>(null);
   const [trailBusy, setTrailBusy] = useState(false);
-  const [trailSampled, setTrailSampled] = useState(false);
+  const [trailIndexProgress, setTrailIndexProgress] = useState<{ done: number; total: number } | null>(null);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [cardBusy, setCardBusy] = useState(false);
@@ -732,16 +733,19 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
   async function traceIdea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (trailBusy || !trailQuery.trim()) return;
-    const { excerpts: sourcePages, sampled } = trailExcerpts(selected.pages || [selected.text], currentPage);
-    setTrailSampled(sampled);
+    const allPages = allReachedExcerpts(selected.pages || [selected.text], currentPage);
+    if (!allPages.length) { setError("There is no readable text to search yet."); return; }
     setTrailBusy(true); setTrailResult(null); setError("");
     try {
-      const response = await fetch("/api/trail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: trailQuery.trim(), pages: sourcePages, language: uiLanguage }) });
+      const vectors = await semanticEmbeddings("passage", allPages.map(item => item.text), (done, total) => setTrailIndexProgress({ done, total }));
+      const [queryVector] = await semanticEmbeddings("query", [trailQuery.trim()]);
+      const sourcePages = bestExcerpts(queryVector, allPages, vectors);
+      const response = await fetch("/api/trail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: trailQuery.trim(), pages: sourcePages, language: uiLanguage, ranked: true }) });
       const result = await response.json() as { answer?: string; references?: number[]; error?: string };
       if (!response.ok || !result.answer) throw new Error(result.error || "Could not trace that idea.");
       setTrailResult({ answer: result.answer, references: result.references || [] });
     } catch (error) { setError(error instanceof Error ? error.message : "Could not trace that idea."); }
-    finally { setTrailBusy(false); }
+    finally { setTrailBusy(false); setTrailIndexProgress(null); }
   }
 
   function currentParagraph() {
@@ -1532,7 +1536,8 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
           <h3>{t("trailHeading")}</h3><p>{t("trailTip")}</p>
           <form className={s.trailForm} onSubmit={traceIdea}><input value={trailQuery} onChange={event => setTrailQuery(event.target.value)} maxLength={200} placeholder={t("trailPlaceholder")} aria-label={t("trailPlaceholder")} /><button className={s.primary} disabled={trailBusy || !trailQuery.trim()}>{trailBusy ? t("tracingIdea") : t("traceIdea")}</button></form>
           {trailResult && <div className={s.trailResult}><p>{trailResult.answer}</p>{trailResult.references.length > 0 && <><strong>{t("seenSources")}</strong><div>{trailResult.references.map(page => <button key={page} onClick={() => { changePage(page - 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{selected.kind === "kindle" ? t("highlight") : t("page")} {page}</button>)}</div></>}</div>}
-          <p className={s.trailBoundary}>{t("trailBoundary")}{trailSampled ? ` ${t("trailSampled")}` : ""}</p>
+          {trailBusy && trailIndexProgress && <p className={s.trailBoundary}>{t("indexingPassages")} {trailIndexProgress.done}/{trailIndexProgress.total}</p>}
+          <p className={s.trailBoundary}>{t("trailBoundary")}</p>
         </div> : <div className={s.languagePanel}>
           <h3>{t("languageHeading")}</h3>
           <p>{t("languageTip")}</p>

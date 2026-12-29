@@ -1,4 +1,4 @@
-export const uiCopyVersion = 45;
+export const uiCopyVersion = 46;
 
 export const uiCopy = {
   continueHeading: "Continue reading",
@@ -36,6 +36,10 @@ export const uiCopy = {
   relatedTo: "Related to",
   noRelatedIdeas: "Related notes will appear as your thread grows.",
   sharedWords: "Shared words",
+  relatedByMeaning: "Related by meaning",
+  findingRelated: "Finding related ideas…",
+  relatedSearchError: "Could not find related ideas right now.",
+  chooseRelatedNote: "Choose “Find related ideas” on a note to see connections across your books.",
   findRelated: "Find related ideas",
   languageMoment: "Language moment",
   languageNote: "What changed in meaning",
@@ -314,7 +318,7 @@ export const uiCopy = {
   tracingIdea: "Tracing…",
   seenSources: "Earlier places",
   trailBoundary: "Only includes pages or highlights up to your current place.",
-  trailSampled: "For long texts, this search samples passages across what you have reached.",
+  indexingPassages: "Indexing reached passages",
   page: "Page",
   of: "of",
   previous: "Previous",
