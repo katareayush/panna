@@ -53,7 +53,7 @@ Email reminders additionally require `RESEND_API_KEY`, `PANNA_REMINDER_FROM`, an
 
 Uploaded files are sent to Sarvam Vision for parsing. A signed, HTTP-only browser cookie identifies a guest shelf. Existing browser-saved reading state migrates to Neon when that browser first loads its shelf. Creating an account links that guest shelf to the Neon Auth user, including access to its private original files. Signing in elsewhere restores the same shelf. Guest shelves without an account still cannot be recovered after their browser cookie is cleared.
 
-The production Docker image and deployment steps are in [docs/deployment.md](docs/deployment.md). A public launch still needs the deployed origin in Neon Auth trusted domains, a custom email provider, and a live inbox test of password recovery. Localhost is enabled for development on this branch.
+The production Docker image and deployment steps are in [docs/deployment.md](docs/deployment.md). The deployed origin, custom email provider, and live signup and password recovery flows have been checked. Email reminder delivery still needs an opted-in reader to confirm receipt and timing; the seven-day reader pilot and offline device check remain to be done. See [the pilot guide](docs/pilot.md).
 
 ## Product direction
 
