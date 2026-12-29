@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient } from "../../../lib/sarvam";
 
 export const runtime = "nodejs";
@@ -6,6 +7,7 @@ export const runtime = "nodejs";
 const supported = new Set(["en-IN", "hi-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"]);
 
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   const { text } = await request.json().catch(() => ({})) as { text?: unknown };
   if (typeof text !== "string" || !text.trim() || text.length > 2500) return NextResponse.json({ error: "Choose a short reply to hear." }, { status: 400 });
   try {

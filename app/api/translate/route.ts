@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient } from "../../../lib/sarvam";
 
 export const runtime = "nodejs";
@@ -6,6 +7,7 @@ export const runtime = "nodejs";
 const targets = new Set(["en-IN", "hi-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"]);
 
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   const { text, target, script } = await request.json().catch(() => ({})) as { text?: unknown; target?: unknown; script?: unknown };
   if (typeof text !== "string" || !text.trim() || text.length > 1000 || typeof target !== "string" || !targets.has(target) || (script !== undefined && script !== "native" && script !== "roman") || (target === "en-IN" && script === "roman")) {
     return NextResponse.json({ error: "Select up to 1,000 characters and a language." }, { status: 400 });

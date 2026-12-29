@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
+import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient, replyText } from "../../../lib/sarvam";
 import { productLanguages } from "../../../lib/ui-copy";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   const body = await request.json().catch(() => ({})) as { title?: unknown; excerpt?: unknown; thought?: unknown; language?: unknown };
   const preferred = productLanguages.find(item => item[0] === body.language);
   if (!preferred || typeof body.title !== "string" || body.title.length > 150 || typeof body.excerpt !== "string" || body.excerpt.trim().length < 20 || body.excerpt.length > 6000 || typeof body.thought !== "string" || body.thought.length > 500) {

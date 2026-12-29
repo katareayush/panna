@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient } from "../../../lib/sarvam";
 import { signJob, readJob } from "../../../lib/import-token";
 
@@ -8,6 +9,7 @@ const allowedTypes = new Set(["application/pdf", "image/png", "image/jpeg"]);
 const languageCodes = new Set(["indic", "en-IN", "hi-IN", "ta-IN", "te-IN", "bn-IN", "mr-IN", "gu-IN", "kn-IN", "ml-IN", "pa-IN", "od-IN", "as-IN", "brx-IN", "doi-IN", "ks-IN", "kok-IN", "mai-IN", "mni-IN", "ne-IN", "sa-IN", "sat-IN", "sd-IN", "ur-IN"]);
 
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
   const language = form?.get("language") || "indic";

@@ -5,6 +5,8 @@ import { database } from "../../../lib/neon-db";
 import { originalFiles } from "../../../lib/neon-files";
 import { sameOrigin } from "../../../lib/reader-session";
 import { resolveReader, withReaderCookie } from "../../../lib/reader-owner";
+import { removeDocumentFromShelf } from "../../../lib/remove-document";
+import type { ShelfState } from "../../../lib/merge-shelves";
 
 export const runtime = "nodejs";
 
@@ -64,21 +66,12 @@ export async function DELETE(request: Request) {
     try {
       await client.connect();
       await client.query("BEGIN");
-      const [library] = (await client.query<{ state: Record<string, unknown> }>("SELECT state FROM reader_libraries WHERE reader_id = $1 FOR UPDATE", [readerId])).rows;
+      const [library] = (await client.query<{ state: ShelfState }>("SELECT state FROM reader_libraries WHERE reader_id = $1 FOR UPDATE", [readerId])).rows;
       if (!library) throw new Error("Shelf not found.");
-      const state = library.state;
       const rows = (await client.query<{ object_key: string }>("SELECT object_key FROM reader_files WHERE reader_id = $1 AND (file_id = $2 OR file_id LIKE $3)", [readerId, documentId, `${documentId}:page:%`])).rows;
       for (const row of rows) await originalFiles().delete(row.object_key);
       await client.query("DELETE FROM reader_files WHERE reader_id = $1 AND (file_id = $2 OR file_id LIKE $3)", [readerId, documentId, `${documentId}:page:%`]);
-      state.custom = Array.isArray(state.custom) ? state.custom.filter((item: { id?: string }) => item.id !== documentId) : [];
-      state.cards = Array.isArray(state.cards) ? state.cards.filter((item: { documentId?: string }) => item.documentId !== documentId) : [];
-      state.readingSessions = Array.isArray(state.readingSessions) ? state.readingSessions.filter((item: { documentId?: string }) => item.documentId !== documentId) : [];
-      state.recallAttempts = Array.isArray(state.recallAttempts) ? state.recallAttempts.filter((item: { documentId?: string }) => item.documentId !== documentId) : [];
-      state.completedIds = Array.isArray(state.completedIds) ? state.completedIds.filter((id: string) => id !== documentId) : [];
-      for (const key of ["messagesByDoc", "bookmarks", "pageByDoc", "readingGoals"]) {
-        if (state[key] && typeof state[key] === "object" && !Array.isArray(state[key])) delete (state[key] as Record<string, unknown>)[documentId];
-      }
-      if (state.selectedId === documentId) state.selectedId = "";
+      const state = removeDocumentFromShelf(library.state, documentId);
       await client.query("UPDATE reader_libraries SET state = $1::jsonb, updated_at = now() WHERE reader_id = $2", [JSON.stringify(state), readerId]);
       await client.query("COMMIT");
     } catch (cause) { await client.query("ROLLBACK").catch(() => {}); throw cause; }

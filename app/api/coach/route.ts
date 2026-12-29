@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient, validPassage, replyText } from "../../../lib/sarvam";
 import { productLanguages } from "../../../lib/ui-copy";
 
@@ -11,6 +12,7 @@ function isTurn(value: unknown): value is Turn {
 }
 
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   const body = await request.json().catch(() => ({})) as { passage?: unknown; message?: unknown; history?: unknown; language?: unknown };
   const { passage, message, history = [], language = "en-IN" } = body;
   const preferred = productLanguages.find(item => item[0] === language);

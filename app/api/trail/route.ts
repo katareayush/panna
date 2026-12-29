@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sameOrigin } from "../../../lib/request-origin";
 import { sarvamClient, replyText } from "../../../lib/sarvam";
 import { productLanguages } from "../../../lib/ui-copy";
 
@@ -23,6 +24,7 @@ async function relevantPages(query: string, pages: SourcePage[]): Promise<Source
 }
 
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   const body = await request.json().catch(() => ({})) as { query?: unknown; pages?: unknown; language?: unknown; ranked?: unknown };
   const preferred = productLanguages.find(item => item[0] === body.language);
   const pages = body.pages as SourcePage[];
