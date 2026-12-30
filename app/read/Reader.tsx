@@ -61,6 +61,12 @@ const paths = {
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
   book: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
   spark: "M10 4Q11 13 19 14Q11 15 10 23Q9 15 1 14Q9 13 10 4ZM19 1v7m-3.5-3.5h7",
+  back: "M19 12H5m7-7-7 7 7 7",
+  forward: "M5 12h14m-7-7 7 7-7 7",
+  replay: "M3 11a9 9 0 1 1 2.6 6.4M3 5v6h6",
+  play: "m8 5 11 7-11 7V5Z",
+  pause: "M9 5v14m6-14v14",
+  stop: "M6 6h12v12H6z",
 };
 
 function Icon({ name }: { name: keyof typeof paths }) {
@@ -814,7 +820,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
     } catch { setError("Microphone access was unavailable. You can type instead."); }
   }
 
-  function stopAudio() {
+  function stopAudio(reason?: "switch") {
     const progress = audioProgress.current;
     if (progress) {
       const partialMs = playingAudio.current && Number.isFinite(playingAudio.current.currentTime) ? playingAudio.current.currentTime * 1000 / Math.max(0.75, playingAudio.current.playbackRate) : 0;
@@ -827,7 +833,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
         if (qualifiesReadingDay(session)) setReadingDays(previous => [...new Set([...previous, session.dayKey!])].sort().slice(-365));
         setBookmarks(previous => ({ ...previous, [progress.documentId]: advanceAudioBookmark(previous[progress.documentId], reached.page, reached.paragraph, endedAt) }));
         setPageByDoc(previous => ({ ...previous, [progress.documentId]: reached.page }));
-        setSavedNotice(t("audioStoppedSaved"));
+        if (reason !== "switch") setSavedNotice(t("audioStoppedSaved"));
       }
       audioProgress.current = null;
     }
@@ -869,10 +875,9 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
   }
 
   function jumpAudio(offset: number) {
-    const continuePlaying = Boolean(playingAudio.current && !playingAudio.current.paused && !audioReady);
     const current = lastAudioParagraph.current || { page: audioProgress.current?.page ?? currentPage, paragraph: audioProgress.current?.paragraph ?? 0 };
     const { page, paragraph } = adjacentReadableParagraph(selected, current.page, current.paragraph, offset);
-    void listenDaily(dailyReadingTarget(selected, page, paragraph, dailyMinutes), continuePlaying);
+    void listenDaily(dailyReadingTarget(selected, page, paragraph, dailyMinutes), true);
   }
 
   async function waitForAudioStart(token: number) {
@@ -890,7 +895,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
   }
 
   async function speakReply(content: string, index: number) {
-    stopAudio();
+    stopAudio("switch");
     const token = audioToken.current;
     setSpeakingIndex(index);
     try {
@@ -902,13 +907,15 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
       const player = new Audio(url);
       player.playbackRate = audioSpeed;
       playingAudio.current = player;
+      player.onplay = () => setAudioPaused(false);
       player.onended = () => { if (token === audioToken.current) stopAudio(); };
       player.onerror = () => { if (token === audioToken.current) stopAudio(); };
-      if (!await waitForAudioStart(token)) return;
+      try { await player.play(); setAudioPlaying(true); }
+      catch { if (!await waitForAudioStart(token)) return; }
     } catch { if (token === audioToken.current) { stopAudio(); setError("Could not play this reply right now."); } }
   }
 
-  async function listenDaily(targetOverride?: ReturnType<typeof dailyReadingTarget>, continuePlaying = false) {
+  async function listenDaily(targetOverride?: ReturnType<typeof dailyReadingTarget>, continuePlaying = true) {
     if (readingAudio && !targetOverride) { stopAudio(); return; }
     const target = targetOverride || dailyTarget;
     const sourcePages = selected.pages?.length ? selected.pages : [selected.text];
@@ -921,7 +928,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
       }
     }
     if (!chunks.length) { setError(t("audioUnavailable")); return; }
-    stopAudio();
+    stopAudio("switch");
     continuousAudio.current = continuePlaying;
     const token = audioToken.current;
     const documentId = selected.id;
@@ -942,6 +949,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
       }
     }
     setShowOriginal(false);
+    setSavedNotice("");
     setError("");
     let listenedMs = 0;
     try {
@@ -964,19 +972,19 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
         player.playbackRate = audioSpeed;
         playingAudio.current = player;
         const playback = new Promise<void>((resolve, reject) => {
-          player.onplay = () => { setAudioPaused(false); setAudioPlaying(true); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; };
+          player.onplay = () => { setAudioPaused(false); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; };
           player.onended = () => {
             const duration = player.currentTime * 1000 / Math.max(0.75, player.playbackRate);
             listenedMs += duration;
             if (audioProgress.current?.documentId === documentId) audioProgress.current = { ...audioProgress.current, page: chunk.page, paragraph: chunk.paragraph, listenedMs };
             resolve();
           };
-          player.onpause = () => { if (token !== audioToken.current) resolve(); };
+          player.onpause = () => { if (token !== audioToken.current) resolve(); else if (!player.ended) { setAudioPaused(true); setAudioPlaying(false); } };
           player.onerror = () => reject(new Error("Audio playback failed."));
         });
         void playback.catch(() => {});
         if (continuousAudio.current) {
-          try { await player.play(); }
+          try { await player.play(); setAudioPlaying(true); }
           catch { continuousAudio.current = false; if (!await waitForAudioStart(token)) return; }
         } else if (!await waitForAudioStart(token)) return;
         if (index + 1 < chunks.length) prepared = loadChunk(index + 1);
@@ -1368,9 +1376,13 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
       </button>
     </header>
 
-    {(readingAudio || speakingIndex !== null) && <div className={s.audioBar} role="status" aria-live="polite">
-      <div><strong>{readingAudio ? t("readAlong") : audioPlaying ? t("speaking") : t("listen")}</strong><span>{audioReady ? t("audioReady") : audioPaused ? t("audioPaused") : !audioPlaying ? t("audioPreparing") : readingAudio && readAlongPosition ? `${selected.pages ? `${t("page")} ${readAlongPosition.page + 1} · ` : ""}${t("dailyParagraph")} ${readAlongPosition.paragraph + 1}` : selected.title}</span></div>
-      <div className={s.audioBarActions}>{readingAudio && <><button type="button" onClick={() => jumpAudio(-1)} aria-label={t("previousParagraph")}>←</button><button type="button" onClick={() => jumpAudio(0)} aria-label={t("replayParagraph")}>↺</button><button type="button" onClick={() => jumpAudio(1)} aria-label={t("nextParagraph")}>→</button><select value={audioSpeed} aria-label={t("audioSpeed")} onChange={event => { const speed = Number(event.target.value); setAudioSpeed(speed); if (playingAudio.current) playingAudio.current.playbackRate = speed; }}>{[0.75, 1, 1.25, 1.5].map(speed => <option key={speed} value={speed}>{speed}×</option>)}</select></>}{audioReady ? <button type="button" onClick={playPreparedAudio}>{t("playAudio")}</button> : audioPlaying || audioPaused ? <button type="button" onClick={pauseOrResumeAudio}>{audioPaused ? t("resumeAudio") : t("pauseAudio")}</button> : null}<button type="button" onClick={stopAudio}>{t("stopAudio")}</button></div>
+    {(readingAudio || speakingIndex !== null) && <div className={`${s.audioBar} ${readingAudio ? s.audioReadAlong : ""}`}>
+      <div className={s.audioSummary}><strong>{readingAudio ? t("readAlong") : audioPlaying ? t("speaking") : t("listen")}</strong><span role="status" aria-live="polite">{audioReady ? t("audioReady") : audioPaused ? t("audioPaused") : !audioPlaying ? t("audioPreparing") : readingAudio && readAlongPosition ? `${selected.pages ? `${t("page")} ${readAlongPosition.page + 1} · ` : ""}${t("dailyParagraph")} ${readAlongPosition.paragraph + 1}` : selected.title}</span></div>
+      <div className={s.audioBarActions}>
+        {readingAudio && <><button type="button" className={s.audioIconButton} onClick={() => jumpAudio(-1)} aria-label={t("previousParagraph")} title={t("previousParagraph")}><Icon name="back" /></button><button type="button" className={s.audioIconButton} onClick={() => jumpAudio(0)} aria-label={t("replayParagraph")} title={t("replayParagraph")}><Icon name="replay" /></button><button type="button" className={s.audioIconButton} onClick={() => jumpAudio(1)} aria-label={t("nextParagraph")} title={t("nextParagraph")}><Icon name="forward" /></button><select value={audioSpeed} aria-label={t("audioSpeed")} onChange={event => { const speed = Number(event.target.value); setAudioSpeed(speed); if (playingAudio.current) playingAudio.current.playbackRate = speed; }}>{[0.75, 1, 1.25, 1.5].map(speed => <option key={speed} value={speed}>{speed}×</option>)}</select></>}
+        {audioReady ? <button type="button" className={s.audioMainButton} onClick={playPreparedAudio}><Icon name="play" />{t("playAudio")}</button> : audioPlaying || audioPaused ? <button type="button" className={s.audioMainButton} onClick={pauseOrResumeAudio}><Icon name={audioPaused ? "play" : "pause"} />{audioPaused ? t("resumeAudio") : t("pauseAudio")}</button> : null}
+        <button type="button" className={s.audioStopButton} onClick={() => stopAudio()}><Icon name="stop" />{t("stopAudio")}</button>
+      </div>
     </div>}
 
     <dialog ref={shelf} className={`${s.dialog} ${s.shelf}`} aria-label="My shelf">
@@ -1405,14 +1417,15 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
       <article className={s.paper}>
         <section className={s.bookmarkBar} aria-label="Reading habit">
           {ready ? <>
-          <div className={s.dailyPanel}>
-            <div className={s.dailyHeading}><small>{t("pannaDaily")}</small><strong>{selected.title}</strong><span>{readingDays.includes(todayKey) ? t("dailyDone") : comeback ? t("comebackTitle") : bookmark ? t("readyWhenYouAre") : t("dailyReady")}</span></div>
+          <div className={`${s.dailyPanel} ${dailyMode ? s.dailyPanelReading : ""}`}>
+            <div className={s.dailyHeading}><small>{t("pannaDaily")}</small><strong>{selected.title}</strong>{(readingDays.includes(todayKey) || comeback || bookmark) && <span>{readingDays.includes(todayKey) ? t("dailyDone") : comeback ? t("comebackTitle") : t("readyWhenYouAre")}</span>}</div>
             {comeback && <p>{t("comebackHint")}</p>}
             {selected.kind === "paper" && !selected.text ? <p>{t("paperDailyPrompt")}</p> : <p><b>{dailyMinutes} {t("minutes")}</b> · {t("dailyThrough")} {selected.pages ? `${selected.kind === "kindle" ? t("highlight") : t("page")} ${dailyTarget.endPage + 1}, ` : ""}{t("dailyParagraph")} {dailyTarget.endParagraph + 1}</p>}
-            {selected.kind === "paper" && !selected.text ? <button type="button" className={s.primary} onClick={continueReading}>{t("paperStart")} →</button> : <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{bookmark ? t("continueReading") : t("dailyStart")} →</button>{dailyMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}<button type="button" className={s.secondary} onClick={() => audioReady ? playPreparedAudio() : void listenDaily()}>{audioReady ? t("playAudio") : readingAudio ? t("stopAudio") : t("readAlong")}</button></div>}
-            <nav className={s.readerLinks}><a className={s.profileShortcut} href="/thread" onClick={stopAudio}>{t("readingThread")} →</a><a className={s.profileShortcut} href="/profile" onClick={stopAudio}>{t("readingProfile")}</a></nav>
+            {selected.kind === "paper" && !selected.text ? <button type="button" className={s.primary} onClick={continueReading}>{t("paperStart")} →</button> : <div className={s.dailyActions}><button type="button" className={s.primary} onClick={() => startDailyReading()}>{bookmark ? t("continueReading") : t("dailyStart")} →</button>{dailyMinutes !== 5 && <button type="button" className={s.secondary} onClick={() => startDailyReading(5)}>{t("fiveMinuteMode")}</button>}{!readingAudio && <button type="button" className={s.secondary} onClick={() => void listenDaily()}>{t("readAlong")}</button>}</div>}
+            <nav className={s.readerLinks}><a className={s.profileShortcut} href="/thread" onClick={() => stopAudio()}>{t("readingThread")} →</a><a className={s.profileShortcut} href="/profile" onClick={() => stopAudio()}>{t("readingProfile")}</a></nav>
             {returningToBookmark && bookmark && !latestRecall && <button type="button" className={s.profileShortcut} onClick={() => { setRecallOpen(true); setReturnBrief(null); setError(""); }}>{t("recallFirst")}</button>}
             {bookmark && latestRecall && <button type="button" className={s.profileShortcut} disabled={returnBusy} onClick={prepareReturn}>{returnBusy ? t("preparingReturn") : t("returnBrief")}</button>}
+            {dailyMode && <button type="button" className={s.readingPause} onClick={() => { setShowStop(true); setSavedNotice(""); setError(""); }}><Icon name="book" />{t("savePlace")}</button>}
           </div>
           {returningToBookmark && bookmark?.curiosity && <div className={s.readingThread}><small>{t("yourQuestion")}</small><p>{bookmark.curiosity}</p><button type="button" onClick={() => speakReply(bookmark.curiosity!, -1)} disabled={speakingIndex === -1}>{speakingIndex === -1 ? t("speaking") : t("listen")}</button></div>}
           {sessionsForBook.some(session => session.thought || session.curiosity || session.questionAnswer || session.practiceAnswer) && <details className={s.threadHistory}><summary>{t("threadHistory")} ({sessionsForBook.length})</summary>{sessionsForBook.filter(session => session.thought || session.curiosity || session.questionAnswer || session.practiceAnswer).slice(-5).reverse().map(session => <div key={session.endedAt}><small>{new Date(session.endedAt).toLocaleDateString()}</small>{session.thought && <p>{session.thought}</p>}{session.curiosity && <p><strong>{t("yourQuestion")}</strong> {session.curiosity}</p>}{session.answeredQuestion && <p><strong>{t("youAnswered")}</strong> {session.answeredQuestion}</p>}{session.questionAnswer && <p>{session.questionAnswer}</p>}{session.practiceQuestion && <p><strong>{t("practiceQuestion")}</strong> {session.practiceQuestion}</p>}{session.practiceAnswer && <p><strong>{t("youExplained")}</strong> {session.practiceAnswer}</p>}{session.practiceFeedback && <p><strong>{t("pannaNoticed")}</strong> {session.practiceFeedback}</p>}<button type="button" onClick={() => openSource(session.endPage, session.endParagraph)}>{t("returnToSource")} →</button></div>)}</details>}
@@ -1453,7 +1466,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
         {selected.pages && <div className={s.pageControls}>
           <div><strong>{selected.kind === "kindle" ? t("highlight") : t("page")} {currentPage + 1} {t("of")} {pageCount}</strong><span>{pageLocation || (selected.kind === "kindle" ? t("kindleHighlights") : selected.source === "EPUB" ? selected.chapters?.filter(chapter => chapter.startPage <= currentPage).at(-1)?.title || "EPUB" : `Sarvam Vision · ${selected.pages.filter(Boolean).length}`)}</span></div>
           {selected.chapters && selected.chapters.length > 1 && <label className={s.chapterPicker}>{t("chapters")}<select value={selected.chapters.filter(chapter => chapter.startPage <= currentPage).at(-1)?.startPage ?? 0} onChange={event => changePage(Number(event.target.value))}>{selected.chapters.map(chapter => <option key={chapter.startPage} value={chapter.startPage}>{chapter.title}</option>)}</select></label>}
-          <div><button disabled={currentPage === 0} onClick={() => changePage(currentPage - 1)}>← {t("previous")}</button><button disabled={currentPage >= pageCount - 1} onClick={() => changePage(currentPage + 1)}>{t("next")} →</button></div>
+          <div><button disabled={currentPage === 0} onClick={() => changePage(currentPage - 1)}><Icon name="back" />{t("previous")}</button><button disabled={currentPage >= pageCount - 1} onClick={() => changePage(currentPage + 1)}>{t("next")}<Icon name="forward" /></button></div>
           {selected.originalType && <div className={s.viewSwitch}><button aria-pressed={!showOriginal} onClick={() => { setShowOriginal(false); setReadTranslated(false); }}>{t("readableText")}</button><button aria-pressed={showOriginal} disabled={originalStatus === "missing"} onClick={() => setShowOriginal(true)}>{t(selected.originalType === "pdf" ? "originalPdf" : "originalImage")}</button></div>}
           <div className={s.pageActions}><button onClick={() => readTranslated ? setReadTranslated(false) : translateCurrentPage()} disabled={translatingPage}>{translatingPage ? t("translatingPage") : readTranslated ? t("showSourceText") : t("readInLanguage")}</button><button onClick={() => send(prompts.discussion)} disabled={busy}>{t("discussPage")}</button><button onClick={makeCard} disabled={cardBusy}>{t("cardForPage")}</button><button onClick={() => { setShowStop(true); setError(""); }}>{t("savePage")}</button>{selected.kind === "paper" && <button onClick={() => openAdd("paper", selected.id)}>{t("addPaperPage")}</button>}</div>
         </div>}
@@ -1498,9 +1511,6 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
         <div className={s.heading}>
           <h2><Icon name="spark" />{t("companion")}</h2>
           <SarvamCredit className={s.credit} />
-          <div className={s.sarvamFeatures} aria-label={t("sarvamTools")}>
-            <span>{t("sarvamVision")}</span><span>{t("sarvamSaaras")}</span><span>{t("sarvamDictate")}</span><span>{t("sarvamMayura")}</span><span>{t("sarvamCoach")}</span><span>{t("sarvamBulbul")}</span>
-          </div>
         </div>
         <div className={s.tabs}>
           <button aria-pressed={panel === "discuss"} onClick={() => setPanel("discuss")}><Icon name="chat" />{t("discuss")}</button>
