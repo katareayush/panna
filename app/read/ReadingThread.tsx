@@ -79,13 +79,13 @@ export default function ReadingThread({ library, selectedId, sessions, recalls, 
   }
 
   return <main className={s.page} lang={language.split("-")[0]}>
-    <header className={s.header}><Brand className={s.brand} /><nav><a href="/read">← {t("backToReading")}</a><a href="/profile">{t("readingProfile")}</a></nav></header>
+    <header className={s.header}><Brand className={s.brand} /><nav><a href="/read">{t("backToReading")}</a><a href="/profile">{t("readingProfile")}</a></nav></header>
     <div className={s.layout}>
       <div className={s.intro}><small>{t("readingThread")}</small><h1>{t("threadHeading")}</h1><p>{t("threadIntro")}</p></div>
       <label className={s.bookPicker}>{t("threadBook")}<select value={document.id} onChange={event => { relatedRequest.current++; setBookId(event.target.value); setAnchorId(null); setRelatedIds(null); setRelatedError(false); setRelatedBusy(false); }}>{library.map(book => <option key={book.id} value={book.id}>{book.title}</option>)}</select></label>
       <div className={s.columns}>
         <div className={s.mainColumn}>
-          {saved?.curiosity && <section className={s.handoff}><small>{t("threadQuestionHandoff")}</small><p>{saved.curiosity}</p><a href={sourceHref(document, saved.page || 0, saved.paragraph)}>{t("continueReading")} →</a></section>}
+          {saved?.curiosity && <section className={s.handoff}><small>{t("threadQuestionHandoff")}</small><p>{saved.curiosity}</p><a href={sourceHref(document, saved.page || 0, saved.paragraph)}>{t("continueReading")}</a></section>}
           <section className={s.card}><div className={s.sectionHeader}><div><small>{t("readingThread")}</small><h2>{document.title}</h2></div><button type="button" onClick={download} disabled={!entries.length}>{t("exportThread")}</button></div>
             {!entries.length && <p className={s.empty}>{t("threadEmpty")}</p>}
             {entries.map(entry => <article className={s.entry} key={entry.id}><div className={s.entryMeta}><span>{entry.kind === "language" ? t("languageMoment") : entry.kind === "recall" ? t("recallResult") : t("readingSession")}</span><time dateTime={new Date(entry.at).toISOString()}>{new Date(entry.at).toLocaleDateString()}</time></div>
@@ -98,17 +98,17 @@ export default function ReadingThread({ library, selectedId, sessions, recalls, 
               {entry.translation && <p><strong>{t("bilingualTranslation")}</strong> {entry.translation}</p>}
               {entry.note && <p><strong>{t("languageNote")}</strong> {entry.note}</p>}
               {entry.reflection && <p><strong>{t("yourReflection")}</strong> {entry.reflection}</p>}
-              <div className={s.entryActions}><a href={sourceHref(document, entry.page, entry.paragraph)}>{t("returnToSource")} →</a><button type="button" onClick={() => void findRelated(entry.id)}>{t("findRelated")}</button></div>
+              <div className={s.entryActions}><a href={sourceHref(document, entry.page, entry.paragraph)}>{t("returnToSource")}</a><button type="button" onClick={() => void findRelated(entry.id)}>{t("findRelated")}</button></div>
             </article>)}
           </section>
         </div>
         <aside className={s.sideColumn}>
           <section className={s.card}><small>{t("bookMap")}</small><h2>{document.kind === "paper" ? t("paperTracker") : document.chapters?.length ? t("chapters") : t("yourPlace")}</h2>
             {document.kind === "paper" && <p>{t("currentPageLabel")}: <b>{paperProgress[document.id] || 1}</b>{document.paperTotalPages ? ` / ${document.paperTotalPages}` : ""}</p>}
-            {saved && <a className={s.currentPlace} href={sourceHref(document, document.kind === "paper" ? paperProgress[document.id] || 1 : saved.page || 0, saved.paragraph)}>{t("continueReading")} →</a>}
+            {saved && <a className={s.currentPlace} href={sourceHref(document, document.kind === "paper" ? paperProgress[document.id] || 1 : saved.page || 0, saved.paragraph)}>{t("continueReading")}</a>}
             {pageList.length > 0 && <ol className={s.mapList}>{pageList.map(item => <li key={item.page}><a href={sourceHref(document, item.page, 0)}><span>{document.chapters?.length ? item.title : `${t("page")} ${item.page + 1}`}</span><small>{document.chapters?.length ? `${t("page")} ${item.page + 1}` : item.title}</small></a></li>)}</ol>}
             {!pageList.length && document.kind === "paper" && <p>{t("paperMapTip")}</p>}
-            {!pageList.length && document.kind !== "paper" && !saved && <a href={sourceHref(document, 0, 0)}>{t("openBook")} →</a>}
+            {!pageList.length && document.kind !== "paper" && !saved && <a href={sourceHref(document, 0, 0)}>{t("openBook")}</a>}
           </section>
           <section className={s.card}><small>{t("ideaConnections")}</small><h2>{t("relatedIdeas")}</h2>{anchorId && anchor && <p className={s.relatedFrom}>{t("relatedTo")}: {anchor.thought || anchor.note || anchor.question || anchor.answer || anchor.source?.slice(0, 90)}</p>}{relatedBusy && <p className={s.empty} role="status">{t("findingRelated")}</p>}{relatedError && <p className={s.empty}>{t("relatedSearchError")} {related.length > 0 && t("sharedWords")}</p>}{!relatedBusy && !related.length && <p className={s.empty}>{anchorId ? t("noRelatedIdeas") : t("chooseRelatedNote")}</p>}{related.map(entry => { const book = library.find(item => item.id === entry.documentId); return book && <a className={s.relatedEntry} key={entry.id} href={sourceHref(book, entry.page, entry.paragraph)}><strong>{book.title}</strong><span>{entry.thought || entry.note || entry.answer || entry.source?.slice(0, 110)}</span><small>{relatedError ? t("sharedWords") : t("relatedByMeaning")}</small></a>; })}</section>
         </aside>

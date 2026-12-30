@@ -18,7 +18,7 @@ export default function Sample({ heading, live }: { heading: string; live: strin
       <h2>{heading}</h2>
       <blockquote>“Losing your way and finding a new path can sometimes be the same thing.”</blockquote>
       <cite>The shop after the rain · Panna original</cite>
-      <Link className={s.sampleLink} href="/read">{live} →</Link>
+      <Link className={s.sampleLink} href="/read">{live}</Link>
     </div>
     <div className={s.conversation}>
       <div className={s.languages}>{examples.map(([name], i) =>

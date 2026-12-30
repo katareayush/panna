@@ -38,7 +38,7 @@ export default function LibraryCatalog() {
         </article>)}</div> : <div className={s.empty}>No books match yet. Try another genre or search.</div>}
       </section>
 
-      <section className={s.how} aria-label="How to read with Panna"><div><span className={s.eyebrow}>Make it yours</span><h2>Bring a book into Panna</h2><p>Open its Project Gutenberg page, download the free EPUB, then add that file to your Panna shelf. You can save your place and return to it here.</p><a href="/read?add=upload">Add an EPUB to my shelf →</a></div><ol><li>Choose a book above.</li><li>Download its EPUB from Project Gutenberg.</li><li>Upload the EPUB in Panna and start reading.</li></ol></section>
+      <section className={s.how} aria-label="How to read with Panna"><div><span className={s.eyebrow}>Make it yours</span><h2>Bring a book into Panna</h2><p>Open its Project Gutenberg page, download the free EPUB, then add that file to your Panna shelf. You can save your place and return to it here.</p><a href="/read?add=upload">Add an EPUB to my shelf</a></div><ol><li>Choose a book above.</li><li>Download its EPUB from Project Gutenberg.</li><li>Upload the EPUB in Panna and start reading.</li></ol></section>
       <p className={s.sourceNote}>Books link to their original <a href="https://www.gutenberg.org/" target="_blank" rel="noopener noreferrer">Project Gutenberg</a> records, where reading and downloads are free. These older original works are selected for public domain status in the United States. If you are outside the US, <a href="https://www.gutenberg.org/policy/terms_of_use" target="_blank" rel="noopener noreferrer">check your local copyright rules</a> before downloading. Panna does not host these editions.</p>
     </main>
   </div>;
