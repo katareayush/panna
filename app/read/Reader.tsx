@@ -550,6 +550,14 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
   }, [showAdd]);
 
   useEffect(() => {
+    if (ready && view === "read" && new URLSearchParams(window.location.search).get("add") === "upload") {
+      setAddTab("upload");
+      setShowAdd(true);
+      window.history.replaceState(null, "", "/read");
+    }
+  }, [ready, view]);
+
+  useEffect(() => {
     if (showStop) stopDialog.current?.showModal();
     else stopDialog.current?.close();
   }, [showStop]);
@@ -1350,6 +1358,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
     <header className={s.header}>
       <Brand className={s.brand} />
       <button className={s.library} onClick={() => shelf.current?.showModal()}><Icon name="shelf" />{t("shelf")}</button>
+      <a className={s.freeLibrary} href="/library">{t("freeLibrary")}</a>
       <button className={s.savePlace} onClick={() => { setShowStop(true); setSavedNotice(""); setError(""); }}><Icon name="book" />{t("savePlace")}</button>
       <LanguagePicker value={uiLanguage} onChange={setUiLanguage} label={t("languageLabel")} />
       {account ? <button className={s.accountLink} onClick={() => shelf.current?.showModal()}>{t("accountMenu")}</button> : <a className={s.accountLink} href="/auth">{t("authSignIn")}</a>}
@@ -1380,6 +1389,7 @@ export default function Reader({ view = "read" }: { view?: "read" | "profile" | 
           {removingId === item.id && <div className={s.removeConfirm}><span>{t("removeConfirm")}</span><button disabled={removeBusy} onClick={() => void removeDocument(item.id)}>{removeBusy ? t("removingBook") : t("removeBook")}</button><button disabled={removeBusy} onClick={() => setRemovingId(null)}>{t("close")}</button></div>}
         </div>)}
       </div>
+      <a className={s.shelfBrowse} href="/library">{t("freeLibrary")} →</a>
       <p>{completedIds.length} {t("finished")} · {daysThisWeek} {t("readingDays")} · {t(`sync${syncStatus[0].toUpperCase()}${syncStatus.slice(1)}` as UiKey)}</p>
       <div className={s.shelfAccount}>{account ? <><span>{account.email}</span><button onClick={() => void signOut()}>{t("signOut")}</button></> : <><span>{t("accountShelfTip")}</span><a href="/auth">{t("accountAction")}</a></>}</div>
       {guestShelf && <div className={s.mergeNotice}>

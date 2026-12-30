@@ -1,4 +1,4 @@
-export const uiCopyVersion = 46;
+export const uiCopyVersion = 47;
 
 export const uiCopy = {
   continueHeading: "Continue reading",
@@ -91,6 +91,7 @@ export const uiCopy = {
   totalPages: "Total pages",
   uploadFormats: "EPUB, PDF, PNG, JPG or TXT",
   shelf: "My shelf",
+  freeLibrary: "Free books",
   savePlace: "Save my place",
   add: "Add",
   languageLabel: "Language",

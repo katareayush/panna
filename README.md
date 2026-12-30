@@ -8,6 +8,7 @@ Live app: [panna.katareayush.com](https://panna.katareayush.com).
 
 - Illustrated landing page with a multilingual sample conversation.
 - Reading room with original Hindi and English sample stories.
+- Curated free classics by genre at `/library`, linked to their Project Gutenberg source records. Readers can download an EPUB there and import it into Panna.
 - Add a passage by pasting text or importing a TXT, PDF, PNG, or JPG. Long text blocks are split into manageable reading sections; TXT files become reading pages. Sarvam Vision extracts page-level text from PDFs and images; the reader keeps those original files and offers a page-aware PDF view.
 - Discuss a passage through Sarvam 105B Conversations. Replies can follow Hindi, English, Hinglish, and other Indian languages.
 - Generate recall cards through Sarvam 105B and schedule reviews after a correct or missed answer.

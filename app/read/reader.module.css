@@ -28,6 +28,8 @@
 .header .brand { font-size: 29px; letter-spacing: -.055em; font-weight: 650; line-height: 1; gap: 10px; }
 .brand svg, .heading svg { color: var(--clay); }
 .header .library { margin-left: auto; padding: 11px 16px; border-radius: 11px; }
+.header .freeLibrary { padding: 10px 12px; color: var(--clay); font-weight: 600; white-space: nowrap; }
+.shelfBrowse { display: inline-flex; margin: 12px 10px 4px; color: var(--clay); font-weight: 600; }
 .header .savePlace { padding: 11px 14px; border-radius: 11px; color: var(--clay); }
 .header .accountLink { padding: 10px 13px; border: 1px solid var(--line); border-radius: 11px; color: var(--clay); font-weight: 600; white-space: nowrap; }
 .header .profileLink { margin-left: auto; padding: 10px 13px; color: var(--clay); font-weight: 600; white-space: nowrap; }

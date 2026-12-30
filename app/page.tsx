@@ -56,6 +56,7 @@ export default function Home() {
       <nav aria-label="Main">
         <a href="#how">{t("homeHow")}</a>
         <a href="#sample">{t("homeSample")}</a>
+        <a href="/library">{t("freeLibrary")}</a>
         <a href="#faq">{t("homeFaq")}</a>
       </nav>
       <LanguagePicker value={language} onChange={chooseLanguage} label={t("languageLabel")} />
@@ -69,6 +70,7 @@ export default function Home() {
           <p>{t("homeIntro")}</p>
           <div className={s.actions}>
             <button type="button" className={s.primary} onClick={() => setReaderChoiceOpen(true)}>{t("homeStart")} <Arrow /></button>
+            <a href="/library">{t("freeLibrary")} <Arrow /></a>
             <a href="#how">{t("homeHow")} <span><Arrow /></span></a>
           </div>
           <div className={s.heroPoints}>
